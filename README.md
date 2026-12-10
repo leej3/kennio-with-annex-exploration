@@ -30,6 +30,6 @@ The experiments below show where the current candidates make changes and what th
 3. Use the [integration experiments](experiments/kenn-lifecycle/README.md) to replay the DataLad fixture, the Forge release in Playwright, or the Ghosthub release comparison.
 
 The submodules pin the actual candidate commits and retain their upstream history.
-Their URLs point to branches in this research repository so reviewers can clone the candidates without waiting for upstream changes to land.
+Each submodule points to its project's GitHub fork, so reviewers can inspect the candidate alongside the upstream history.
 Pixi pins the git-annex and DataLad tools used to generate private fixtures with synthetic data.
 Replay creates disposable state under ignored `results/local/`.

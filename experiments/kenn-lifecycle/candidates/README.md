@@ -1,26 +1,28 @@
 # Review and replay the candidates
 
 Each submodule points to an actual candidate commit.
-Its upstream base determines the exact changes under review.
+Each candidate is on the `annex-worktree-compatibility` branch of its project's fork.
+The upstream base identifies the exact changes under review.
 
 | Submodule | Upstream base | Candidate changes |
 | --- | --- | --- |
-| Git | [03b41523](https://github.com/git/git/tree/03b41523c576f26ad34085378717a0c1b287470f) (2.56.1) | [Verify the directory symlink on removal](https://github.com/leej3/kennio-with-annex-exploration/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997), [preserve it on move](https://github.com/leej3/kennio-with-annex-exploration/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8), and [protect ignored files](https://github.com/leej3/kennio-with-annex-exploration/commit/9e996f6995a53811b97d6b780d504dc56bef1588). |
-| kwt | [fb10b155](https://github.com/kenn-io/kwt/tree/fb10b1556ccdfbba8da4e51b71eabab1a734fd20) | [Validate the worktree's directory symlink and backlink](https://github.com/leej3/kennio-with-annex-exploration/commit/cc178d9a1517127648829f81f8e4639b91130bb6). |
-| Forge | [81d62533](https://github.com/kenn-io/forge/tree/81d62533e831950e0f2fd824a74daf3811eb9e5e) | [Retain the record and stored session when the same checkout is registered at its new path](https://github.com/leej3/kennio-with-annex-exploration/commit/4d6ec428f848d809a5ec3555bed40e5f2d1d89ab). |
-| Ghosthub | [606097a9](https://github.com/kenn-io/ghosthub/tree/606097a9b45e4db08d1081239c0cb90ff17a1022) | [Add the private git-annex fixture to the Swift inventory contract suite](https://github.com/leej3/kennio-with-annex-exploration/commit/a617f5eb7a8630ea96da79cd17bba6a3a25ea89e). |
+| [Git fork](https://github.com/leej3/git/tree/annex-worktree-compatibility) | [03b41523](https://github.com/git/git/tree/03b41523c576f26ad34085378717a0c1b287470f) (2.56.1) | [Verify the directory symlink on removal](https://github.com/leej3/git/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997), [preserve it on move](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8), and [protect ignored files](https://github.com/leej3/git/commit/9e996f6995a53811b97d6b780d504dc56bef1588). |
+| [kwt fork](https://github.com/leej3/kwt/tree/annex-worktree-compatibility) | [fb10b155](https://github.com/kenn-io/kwt/tree/fb10b1556ccdfbba8da4e51b71eabab1a734fd20) | [Validate the worktree's directory symlink and backlink](https://github.com/leej3/kwt/commit/cc178d9a1517127648829f81f8e4639b91130bb6). |
+| [Forge fork](https://github.com/leej3/forge/tree/annex-worktree-compatibility) | [81d62533](https://github.com/kenn-io/forge/tree/81d62533e831950e0f2fd824a74daf3811eb9e5e) | [Retain the record and stored session when the same checkout is registered at its new path](https://github.com/leej3/forge/commit/4d6ec428f848d809a5ec3555bed40e5f2d1d89ab). |
+| [Ghosthub fork](https://github.com/leej3/ghosthub/tree/annex-worktree-compatibility) | [606097a9](https://github.com/kenn-io/ghosthub/tree/606097a9b45e4db08d1081239c0cb90ff17a1022) | [Add the private git-annex fixture to the Swift inventory contract suite](https://github.com/leej3/ghosthub/commit/a617f5eb7a8630ea96da79cd17bba6a3a25ea89e). |
 
 To inspect or export the commits, deepen the submodule enough to include its upstream base.
 For example, from the research repository root:
 
 ~~~sh
-git -C components/kwt fetch --deepen=1 origin candidate/kwt
+git -C components/kwt fetch --deepen=1 origin annex-worktree-compatibility
 git -C components/kwt log --oneline fb10b1556ccdfbba8da4e51b71eabab1a734fd20..HEAD
 git -C components/kwt format-patch --stdout fb10b1556ccdfbba8da4e51b71eabab1a734fd20..HEAD
 ~~~
 
 Use `--deepen=3` for the three-commit Git series.
-The candidate commits retain their upstream parents, so the resulting series can be applied to the upstream base directly.
+The candidate commits retain their upstream parents.
+For an upstream pull request, the head is the candidate branch in the component fork and the base is in the upstream project.
 
 ## Replay the candidate tests
 
