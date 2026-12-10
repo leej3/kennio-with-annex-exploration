@@ -309,4 +309,16 @@ test_expect_success SYMLINKS 'move a linked worktree with a directory symlink as
 	test_cmp expect move-link/local-data
 '
 
+test_expect_success SYMLINKS 'protect ignored data in a directory-symlink worktree' '
+	git worktree add -b ignored-branch ignored-worktree &&
+	rm ignored-worktree/.git &&
+	ln -s ../.git/worktrees/ignored-worktree ignored-worktree/.git &&
+	echo fixture >ignored-worktree/generated-output &&
+	echo /generated-output >>.git/info/exclude &&
+	test_must_fail git -c status.showUntrackedFiles=no worktree remove ignored-worktree &&
+	test_path_is_file ignored-worktree/generated-output &&
+	rm ignored-worktree/generated-output &&
+	git worktree remove ignored-worktree
+'
+
 test_done

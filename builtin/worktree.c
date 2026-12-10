@@ -1378,8 +1378,10 @@ static void check_clean_worktree(struct worktree *wt,
 				 const char *original_path)
 {
 	struct child_process cp;
+	struct strbuf dotgit = STRBUF_INIT;
+	struct stat st;
 	char buf[1];
-	int ret;
+	int ret, include_ignored;
 
 	/*
 	 * Until we sort this out, all submodules are "dirty" and
@@ -1388,13 +1390,18 @@ static void check_clean_worktree(struct worktree *wt,
 	validate_no_submodules(wt);
 
 	child_process_init(&cp);
-	strvec_pushf(&cp.env, "%s=%s/.git",
-		     GIT_DIR_ENVIRONMENT, wt->path);
+	strbuf_addf(&dotgit, "%s/.git", wt->path);
+	strvec_pushf(&cp.env, "%s=%s", GIT_DIR_ENVIRONMENT, dotgit.buf);
 	strvec_pushf(&cp.env, "%s=%s",
 		     GIT_WORK_TREE_ENVIRONMENT, wt->path);
 	strvec_pushl(&cp.args, "status",
 		     "--porcelain", "--ignore-submodules=none",
 		     NULL);
+	include_ignored = !lstat(dotgit.buf, &st) && S_ISLNK(st.st_mode) &&
+		is_directory(dotgit.buf);
+	if (include_ignored)
+		strvec_pushl(&cp.args, "--untracked-files=all", "--ignored=matching", NULL);
+	strbuf_release(&dotgit);
 	cp.git_cmd = 1;
 	cp.dir = wt->path;
 	cp.out = -1;
@@ -1403,6 +1410,9 @@ static void check_clean_worktree(struct worktree *wt,
 		die_errno(_("failed to run 'git status' on '%s'"),
 			  original_path);
 	ret = xread(cp.out, buf, sizeof(buf));
+	if (ret && include_ignored)
+		die(_("'%s' contains modified, untracked, or ignored files, use --force to delete it"),
+		    original_path);
 	if (ret)
 		die(_("'%s' contains modified or untracked files, use --force to delete it"),
 		    original_path);
