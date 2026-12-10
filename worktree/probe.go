@@ -78,6 +78,7 @@ type checkoutProbe struct {
 	comparableKey         string
 	dotGitExists          bool
 	dotGitIsDir           bool
+	dotGitIsDirectoryLink bool
 	dotGitDanglingLink    bool
 	dotGitTarget          string
 	dotGitTargetIsDir     bool
@@ -618,6 +619,13 @@ func doProbeCheckout(path string) checkoutProbe {
 		result.dotGitIsDir = true
 		result.dotGitTarget = filepath.Clean(dotGit)
 		result.dotGitTargetIsDir = true
+		if link, err := os.Lstat(dotGit); err == nil && link.Mode()&os.ModeSymlink != 0 {
+			if target, err := filepath.EvalSymlinks(dotGit); err == nil {
+				result.dotGitIsDirectoryLink = true
+				result.dotGitTarget = target
+				result.dotGitTargetParentKey = pathKey(filepath.Dir(target))
+			}
+		}
 		result.dotGitTargetKey = pathKey(result.dotGitTarget)
 		return result
 	}

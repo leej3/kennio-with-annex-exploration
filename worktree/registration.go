@@ -112,7 +112,7 @@ func (a *adminSnapshot) resolveWithProbe(
 	pointsOutsideCommon := false
 
 	if !probe.unreadable && probe.dotGitExists {
-		if probe.dotGitIsDir {
+		if probe.dotGitIsDir && !probe.dotGitIsDirectoryLink {
 			dotGitKey := probe.dotGitTargetKey
 			if dotGitKey == "" {
 				dotGitKey = lexicalProbeKey(probe.dotGitTarget)
@@ -168,6 +168,10 @@ func (a *adminSnapshot) resolveWithProbe(
 		return a.commonDir, nil
 	}
 	if len(matches) == 1 {
+		if probe.dotGitIsDirectoryLink && pathKey(matches[0]) != probe.dotGitTargetKey {
+			return "", fmt.Errorf("resolve worktree Git directory for %s: %w",
+				path, ErrWorktreeRepositoryMismatch)
+		}
 		return matches[0], nil
 	}
 	if len(matches) > 1 {
