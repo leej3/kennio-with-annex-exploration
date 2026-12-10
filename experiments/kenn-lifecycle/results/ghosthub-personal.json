@@ -33,5 +33,11 @@
     "The linked sidebar row opened a terminal window after the Git worktree move.",
     "Remove Worktree with the terminal running asked for the session to be stopped.",
     "The clean removal confirmation named the moved path and the linked row disappeared."
-  ]
+  ],
+  "swift_tests": {
+    "tests": 181,
+    "suites": 7,
+    "outcome": "passed",
+    "login_home": "isolated"
+  }
 }

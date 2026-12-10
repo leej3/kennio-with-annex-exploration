@@ -74,3 +74,17 @@ For `--ui-open`, open **linked** in its terminal, request removal with the termi
 Use **⌘R** if the initial inventory still shows **Loading workspaces**.
 After the app exits, the scripts check the branch and payload for clean removal, or the live pane, ignored file, private socket and saved session inventory for a refused removal.
 [Recorded results](../results/ghosthub-personal.json)
+
+The native regression run covered 181 Swift tests in seven suites.
+To repeat it, set `source_dir` to the patched Ghosthub source produced by the installer, or to the directory passed via `--native-source`.
+Build with your existing Swift package cache, then run the compiled tests with an empty login home so interactive shell startup messages cannot change expected command output.
+
+~~~sh
+fixture_home="$(mktemp -d "$PWD/results/local/ghosthub-test-home-XXXXXX")"
+(
+  cd "$source_dir" &&
+  swift build --build-tests &&
+  env HOME="$fixture_home" sh tools/run_swift_tests.sh swift test --skip-build \
+    --filter 'TmuxBinaryResolverTests|TmuxSessionKillerTests|TmuxPaneSplitterTests|WorkspaceWorktreeRemoval|KwtWorktreeClientTests'
+)
+~~~
