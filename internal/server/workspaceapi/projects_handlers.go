@@ -687,7 +687,7 @@ func (s *Handler) registerWorktree(
 		return nil, httpapi.Validation("body.path", "resolve path: "+err.Error())
 	}
 
-	created, err := s.db.CreateProjectWorktree(ctx, db.CreateProjectWorktreeInput{
+	created, err := s.registerWorktreeAtPath(ctx, db.CreateProjectWorktreeInput{
 		ProjectID: input.ProjectID,
 		Branch:    branch,
 		Path:      abs,

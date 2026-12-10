@@ -931,3 +931,27 @@ func isUniqueConstraintErr(err error, suffix string) bool {
 	return strings.Contains(msg, "UNIQUE constraint failed") &&
 		strings.Contains(msg, suffix)
 }
+
+// UpdateProjectWorktreePath relocates the registered worktree without changing
+// its ID. The caller must verify that the Git registration moved to path.
+func (d *DB) UpdateProjectWorktreePath(ctx context.Context, previous ProjectWorktree, path string) (*ProjectWorktree, error) {
+	result, err := d.execContext(ctx, `
+		UPDATE forge_project_worktrees
+		SET path = ?, is_stale = 0, updated_at = (datetime('now'))
+		WHERE id = ? AND project_id = ? AND path = ? AND branch = ?`,
+		path, previous.ID, previous.ProjectID, previous.Path, previous.Branch)
+	if isUniqueConstraintErr(err, "forge_project_worktrees.path") {
+		return nil, ErrWorktreePathTaken
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update project worktree path: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, ErrWorktreePathTaken
+	}
+	return d.GetProjectWorktreeByID(ctx, previous.ID)
+}

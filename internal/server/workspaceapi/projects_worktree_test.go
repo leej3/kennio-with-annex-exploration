@@ -423,3 +423,57 @@ func TestProjectRemovalTreatsDetachedNamedBranchAsBranch(t *testing.T) {
 	require.NoDirExists(created.Body.Path)
 	require.Empty(strings.TrimSpace(string(gitfixture.Run(t, repo.Dir, "branch", "--list", "detached/topic"))))
 }
+
+func TestRegisterMovedProjectWorktreeKeepsSessions(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"moved checkout", "recreated checkout", "reused source path"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, project, repo := projectLifecycleFixture(t, "")
+			ctx := t.Context()
+			parent := t.TempDir()
+			source, destination := filepath.Join(parent, "source"), filepath.Join(parent, "destination")
+			gitfixture.Run(t, repo.Dir, "worktree", "add", "-b", "topic", source)
+			input := &registerWorktreeInput{ProjectID: project.ID}
+			input.Body.Branch, input.Body.Path = "topic", source
+			original, err := h.registerWorktree(ctx, input)
+			require.NoError(t, err)
+			require.NoError(t, h.db.UpsertProjectWorktreeTmuxSession(ctx, &db.ProjectWorktreeTmuxSession{
+				WorktreeID: original.Body.ID, SessionKey: "session", SessionName: "pane",
+			}))
+
+			switch name {
+			case "moved checkout":
+				gitfixture.Run(t, repo.Dir, "worktree", "move", source, destination)
+			case "recreated checkout":
+				gitfixture.Run(t, repo.Dir, "worktree", "remove", source)
+				gitfixture.Run(t, repo.Dir, "worktree", "add", destination, "topic")
+			case "reused source path":
+				gitfixture.Run(t, repo.Dir, "worktree", "remove", source)
+				gitfixture.Run(t, repo.Dir, "worktree", "add", source, "topic")
+				_, err := h.registerWorktree(ctx, input)
+				require.NoError(t, err)
+				gitfixture.Run(t, repo.Dir, "worktree", "move", source, destination)
+			}
+			input.Body.Path = destination
+			registered, err := h.registerWorktree(ctx, input)
+			require.NoError(t, err)
+			if name != "moved checkout" {
+				require.NotEqual(t, original.Body.ID, registered.Body.ID)
+				sessions, err := h.db.ListProjectWorktreeTmuxSessions(ctx, registered.Body.ID)
+				require.NoError(t, err)
+				require.Empty(t, sessions)
+				return
+			}
+			require.Equal(t, original.Body.ID, registered.Body.ID)
+			require.Equal(t, destination, registered.Body.Path)
+			sessions, err := h.db.ListProjectWorktreeTmuxSessions(ctx, registered.Body.ID)
+			require.NoError(t, err)
+			require.Len(t, sessions, 1)
+			require.Equal(t, "session", sessions[0].SessionKey)
+			require.Equal(t, destination, sessions[0].WorktreePath)
+			_, err = h.db.GetProjectWorktreeByPath(ctx, source)
+			require.ErrorIs(t, err, db.ErrProjectNotFound)
+		})
+	}
+}
