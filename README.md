@@ -4,6 +4,12 @@ Can you take a task from Kata, work on it in a Kenn workspace, review the change
 This repository records the working personal deployment, the bugs found along that path, and how to reproduce the fixes.
 Start with the [daily-use guide](deployment/README.md) to use the stack or the [deployment checks](deployment/checks.md) to see what ran.
 
+**Deployment status on December 10.** The Debian hub is ready.
+The regular Ghosthub app and shell kwt passed their Mac workspace tests.
+The Mac Forge service is running the same .9 build as the hub and is waiting for macOS permission to read the removable work disk.
+The Forge behaviors below passed in an isolated browser test.
+The [deployment checks](deployment/checks.md) record which tests reached the enrolled machines.
+
 ## What a workspace should do
 
 Forge gives a task, branch or pull request its own checkout and can start a terminal or coding agent there. kwt manages linked Git worktrees.

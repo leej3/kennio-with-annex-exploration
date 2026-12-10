@@ -185,7 +185,7 @@ A different repository occupying a stale worktree path kept its own configuratio
 
 To check the enrolled Mac service, set `KENN_FORGE_HOME` to its state directory and `KENN_FORGE_TEST_ORIGIN` to its configured public HTTPS origin, then run `npx --no-install playwright test forge-create`.
 The test uses its own new projects on the live service.
-[Browser check](forge-create.spec.mjs) · [Enrolled .9 observation](results/forge-workspace-delete.json) · [Earlier .8 comparison](results/forge-fleet-workspaces.json)
+[Browser check](forge-create.spec.mjs) · [Mac .9 staging and readiness](results/forge-workspace-delete.json) · [Earlier .8 comparison](results/forge-fleet-workspaces.json)
 
 ### How Forge verifies a child can be recovered
 

@@ -6,12 +6,14 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import sqlite3
 import stat
 import subprocess
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 
@@ -22,6 +24,51 @@ def run(*args, **kwargs):
 def loaded(label):
     return subprocess.run(["launchctl", "print", f"{domain}/{label}"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def ready():
+    try:
+        with urlopen(f"http://127.0.0.1:{args.port}/healthz", timeout=1) as response:
+            health = json.load(response)
+        return health.get("status") == "ok" and health.get("version") == version
+    except (OSError, ValueError):
+        return False
+
+
+def pending_volume_approval():
+    """Identify a live enrolled listener stalled on work-code after a macOS prompt."""
+    origin = f"http://127.0.0.1:{args.port}"
+    with urlopen(origin + "/livez", timeout=2) as live:
+        response = json.load(live)
+    if response.get("status") != "ok" or response.get("version") != version:
+        return False
+    try:
+        with urlopen(origin + "/healthz", timeout=2):
+            return False
+    except HTTPError as err:
+        if err.code != 503 or json.load(err).get("details", {}).get("reason") != "starting":
+            return False
+
+    job = run("launchctl", "print", f"{domain}/{args.label}", capture_output=True, text=True).stdout
+    match = re.search(r"^\s*pid = (\d+)\s*$", job, re.MULTILINE)
+    if not match:
+        return False
+    pid = match.group(1)
+    if run("/bin/ps", "-p", pid, "-o", "comm=", capture_output=True, text=True).stdout.strip() != str(binary):
+        return False
+    listener = run("/usr/sbin/lsof", "-nP", "-a", "-p", pid, f"-iTCP:{args.port}", "-sTCP:LISTEN",
+                   "-Fp", capture_output=True, text=True).stdout.splitlines()
+    if "p" + pid not in listener:
+        return False
+    with binary.open("rb") as installed, source.open("rb") as candidate:
+        if hashlib.file_digest(installed, "sha256").digest() != hashlib.file_digest(candidate, "sha256").digest():
+            return False
+    # tccd may keep a single outstanding dialog across restarts at this path.
+    predicate = ('subsystem == "com.apple.TCC" AND eventMessage CONTAINS "AUTHREQ_PROMPTING" '
+                 'AND eventMessage CONTAINS "kTCCServiceSystemPolicyRemovableVolumes"')
+    recent = run("/usr/bin/log", "show", "--last", "1h", "--style", "compact", "--predicate", predicate,
+                 timeout=20, capture_output=True, text=True).stdout
+    return f"subject=Sub:{{{binary}}}" in recent
 
 
 def bootstrap(path):
@@ -93,6 +140,8 @@ def attach_storage(name):
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("--binary", type=Path, required=True)
 p.add_argument("--startup-timeout", type=int, default=120, help="seconds to wait for health and macOS removable-volume approval")
+p.add_argument("--keep-pending-volume-approval", action="store_true",
+               help="keep a verified live candidate at its normal path if macOS is awaiting removable-volume approval")
 p.add_argument("--storage", type=Path, required=True, help="external parent for clones and worktrees")
 p.add_argument("--label", default="com.kenn.pilot.forge-mac")
 p.add_argument("--retire-label", default="com.kenn.personal.forge-annex")
@@ -153,6 +202,7 @@ if sibling_was_loaded:
 if spoke_was_loaded:
     run("launchctl", "bootout", f"{domain}/{args.label}")
 switched = False
+waiting_for_volume = False
 try:
     backup_database(state / "forge.db", backup / "forge.db")
     for name in ("clones", "worktrees"):
@@ -164,15 +214,13 @@ try:
     bootstrap(plist)
     deadline = time.monotonic() + args.startup_timeout
     while time.monotonic() < deadline:
-        try:
-            with urlopen(f"http://127.0.0.1:{args.port}/healthz", timeout=1) as response:
-                if json.load(response).get("version") == version:
-                    break
-        except OSError:
-            pass
+        if ready():
+            break
         time.sleep(0.5)
     else:
-        raise RuntimeError("upgraded spoke did not pass its health check")
+        waiting_for_volume = args.keep_pending_volume_approval and pending_volume_approval()
+        if not waiting_for_volume and not ready():
+            raise RuntimeError("upgraded spoke did not pass its health check")
     if sibling_plist.exists():
         shutil.move(sibling_plist, backup / "retired.plist")
     switched = True
@@ -199,4 +247,5 @@ finally:
             bootstrap(plist)
         if sibling_was_loaded:
             bootstrap(sibling_plist)
-print(f"Forge {version} on 127.0.0.1:{args.port}. Backup: {backup}")
+status = "waiting for macOS removable-volume approval (readiness HTTP 503)" if waiting_for_volume else "ready"
+print(f"Forge {version} on 127.0.0.1:{args.port} is {status}. Backup: {backup}")

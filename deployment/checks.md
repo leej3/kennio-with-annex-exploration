@@ -8,7 +8,7 @@ Service checks used the enrolled Mac spoke, the Debian hub, the central Kata tas
 
 | Entry point | What was checked |
 | --- | --- |
-| Forge hub and Mac spoke | The enrolled Debian hub serves `4d6ec428-annex.9`. The Mac spoke requires macOS approval for the replacement executable to read the work disk before the fleet handoff can be verified. The [last successful two-host check](https://github.com/leej3/kennio-with-annex-exploration/blob/68fb15ae2caecce9ac8a6b9dff320722295bd98c/deployment/checks.md) used the preceding build. |
+| Forge hub and Mac spoke | Both ordinary Forge executables are `4d6ec428-annex.9`. Both private HTTPS `/livez` endpoints returned 200 with that version. The Debian hub also passed `/healthz`. Mac Forge returned 503 at `/healthz` while macOS waited for permission to read the removable work disk. The enrolled Mac workspace and browser handoff checks are pending. The [last successful two-host check](https://github.com/leej3/kennio-with-annex-exploration/blob/68fb15ae2caecce9ac8a6b9dff320722295bd98c/deployment/checks.md) used the preceding build. |
 | Local Forge project | The enrolled spoke registered the research project with its GitHub origin even though the hub does not sync it. The Mac project picker includes **Kennio reproducibility** alongside the existing DANDI project. In the isolated .9 **New workspace** test both the plain Git and private dataset controls opened a browser terminal on the work disk. The unlocked parent file opened immediately and an edit staged a new annex key. Normal Delete removed the checkout and its clean installed children, preserved the source repositories and removed the Forge-created branch. A sole annex copy, an unsaved child file and a child-only commit each triggered a refusal with the shell still open. Explicit Force Delete discarded a synthetic unsaved child file. The old isolated port 8093 and its login job were retired. [Browser replay](../experiments/kenn-lifecycle/forge-create.spec.mjs) |
 | Ghosthub and kwt | The ordinary Mac app and both existing CLI locations use the same helper. Replacement preserved the ordinary project registry. Native **New Worktree** tests created a new branch and opened a saved branch. Both opened a terminal, read resident locked and unlocked files, and staged a new annex key with plain `git add`. [Native replay and results](../experiments/kenn-lifecycle/ghosthub/) |
 | Git, DataLad and git-annex | Bash and zsh login shells selected the workstation Git. The December annex resolved a populated submodule's own repository without environment overrides. The September binary failed at the same step. The move/repair replay retained the original payload and branch and refused unsafe removal. [Upstream regression](../experiments/kenn-lifecycle/submodule-annex-info.sh) · [lifecycle result](../experiments/kenn-lifecycle/results/workstation-lifecycle.json) |
@@ -25,8 +25,10 @@ When an additional object was present on disk without an annex location record, 
 The provider-issue regression started with a managed Git clone and no data, then retrieved an annex file from its private content source.
 Migration tests preserved an existing checkout and its unsaved file, and left an unrelated repository that occupied a stale path untouched.
 Adding another worktree with raw Git also worked.
-A separate native Forge test for recovering a stale Git reference lock failed on macOS.
-It failed both before and after applying the workspace changes.
+Two native Forge tests for recovering stale Git reference locks failed on macOS.
+Both failed the same way on the unmodified upstream revision.
+The desktop and mobile terminal suites passed all 375 tests.
+The [Forge results](../experiments/kenn-lifecycle/results/forge-workspace-delete.json) identify the two upstream failures.
 [Provider regression](../experiments/kenn-lifecycle/candidates/forge-managed-clone-annex.patch)
 
 The two .9 Forge executables were built from the same source revision and overlays.

@@ -93,7 +93,7 @@ Forge checks again before removing the files in case another process changed the
 
 Git history and data can live in different places.
 The browser test verified the child's commits at a Git source and its bytes on a separate directory special remote.
-The Delete check currently recognizes ordinary Git remotes and verified directory special remotes.
+The Delete check currently recognizes ordinary Git remotes and verified, unencrypted, unchunked directory special remotes.
 A project whose only data copy is on another kind of special remote can still use the workspace, but normal Delete may refuse because it cannot confirm that copy.
 
 Ghosthub’s **Remove Worktree** and ordinary `git worktree remove` operate on the linked checkout.
@@ -145,6 +145,10 @@ A rebuilt Forge executable can trigger a new macOS request to access removable v
 Choose **Allow** for kenn-forge when installing on this Mac.
 Until it has access to work-code, Forge can listen on its port while reporting that it is still starting.
 The installer waits for the new version to report healthy and restores its backup if startup times out.
+For this rollout the previous binary also stalled on the work disk after rollback.
+We used `--keep-pending-volume-approval` on the final installation so the normal service can finish starting after approval.
+This option verifies the running executable, its listener and the recent macOS volume prompt, then reports the service as waiting.
+Use `/healthz` to verify readiness.
 Use the normal Kata CLI with a catalog entry for the Debian daemon and your own authenticated account.
 The Mac registers worktrees against this same spoke.
 

@@ -59,8 +59,16 @@
     "number_of_external_subprocesses": "annex keys are verified in batches per remote",
     "deadline_seconds": 120
   },
+  "additional_upstream_controls": {
+    "suite": "Setup, Recover, Reuse, Warm, ManagedClone and Create cases on macOS",
+    "failed_on_candidate_and_unmodified_upstream": [
+      "TestBranchSyncFetchRecoversManagedCloneLock",
+      "TestAddAndRefreshPRWorktreeRecoversForcePushedBaseAndFetchLocks"
+    ],
+    "observation": "Git retained the synthetic fetch or remote-ref lock. Both pinned source and candidate refused the conflicting fetch."
+  },
   "terminal_views": {
-    "native_frontend_unit_tests": 375,
+    "desktop_and_mobile_unit_tests": 375,
     "passed": true,
     "ordinary_poll_performs_checkout_preparation": false
   },
@@ -72,6 +80,37 @@
     "annex_payload_preserved": true
   },
   "enrolled_spoke": {
-    "status": "awaiting macOS removable-volume access"
+    "status": "staged at the normal launchd path; macOS removable-volume approval is pending",
+    "launchd_label": "com.kenn.pilot.forge-mac",
+    "launchd_listener_pid_at_observation": 44837,
+    "listener_port": 8092,
+    "normal_binary": "~/.local/opt/kenn/compat/bin/kenn-forge",
+    "installed_version": "4d6ec428-annex.9",
+    "installed_sha256": "683a830a7775d9989345a3aafb773a35625f8a4c5fe58b064de4010397e1e54c",
+    "public_tls_liveness": {
+      "http_status": 200,
+      "status": "ok",
+      "version": "4d6ec428-annex.9"
+    },
+    "public_tls_readiness": {
+      "http_status": 503,
+      "detail": "kenn-forge is still starting"
+    },
+    "native_volume_approval": "tccd recorded a Removable Volumes prompt for this executable path during the first .9 attempt. The final launchd process owned the enrolled listener and its Git child was waiting in macOS getcwd on work-code.",
+    "candidate_enrolled_browser": "did not run; API readiness required",
+    "installer_state": "exited after verifying pending startup; launchd retains the installed candidate",
+    "backup_directory": "/Volumes/work-code/workspaces/kenn-workflow-pilot/services/forge-mac/upgrade-k9tne3i3",
+    "backup_binary_sha256": "dc4f6ecbd44c59440c40eb41d55fb4e0ed9284fac378cfc0a8d3fe58ccd6795f",
+    "preserved_original_rows": {
+      "projects": 2,
+      "workspaces": 1,
+      "workspace_runtime_sessions": 0
+    },
+    "sqlite_quick_check": "ok",
+    "previous_attempt": {
+      "window_minutes": 15,
+      "fallback_version": "4d6ec428-annex.8",
+      "fallback_public_tls_health": "HTTP 503: kenn-forge is still starting"
+    }
   }
 }
