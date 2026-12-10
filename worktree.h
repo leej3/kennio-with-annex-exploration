@@ -120,6 +120,7 @@ int should_prune_worktree(struct repository *repo,
 			  timestamp_t expire);
 
 #define WT_VALIDATE_WORKTREE_MISSING_OK (1 << 0)
+#define WT_VALIDATE_WORKTREE_DIR_SYMLINK (1 << 1)
 
 /*
  * Return zero if the worktree is in good condition. Error message is

@@ -365,6 +365,8 @@ int validate_worktree(const struct worktree *wt, struct strbuf *errmsg,
 	struct strbuf wt_path = STRBUF_INIT;
 	struct strbuf realpath = STRBUF_INIT;
 	struct strbuf buf = STRBUF_INIT;
+	struct strbuf target = STRBUF_INIT;
+	struct stat st;
 	char *path = NULL;
 	int err, ret = -1;
 
@@ -388,8 +390,8 @@ int validate_worktree(const struct worktree *wt, struct strbuf *errmsg,
 	}
 
 	/*
-	 * Make sure "gitdir" file points to a real .git file and that
-	 * file points back here.
+	 * Make sure the admin directory's backlink and the checkout's
+	 * .git entry point to each other.
 	 */
 	if (!is_absolute_path(wt->path)) {
 		strbuf_addf_gently(errmsg,
@@ -410,6 +412,12 @@ int validate_worktree(const struct worktree *wt, struct strbuf *errmsg,
 	}
 
 	path = xstrdup_or_null(read_gitfile_gently(wt_path.buf, &err));
+	if (!path && flags & WT_VALIDATE_WORKTREE_DIR_SYMLINK &&
+	    err == READ_GITFILE_ERR_IS_A_DIR &&
+	    !lstat(wt_path.buf, &st) && S_ISLNK(st.st_mode) &&
+	    strbuf_realpath(&target, wt_path.buf, 0) &&
+	    is_git_directory(target.buf))
+		path = strbuf_detach(&target, NULL);
 	if (!path) {
 		strbuf_addf_gently(errmsg, _("'%s' is not a .git file, error code %d"),
 				   wt_path.buf, err);
@@ -428,6 +436,7 @@ done:
 	strbuf_release(&buf);
 	strbuf_release(&wt_path);
 	strbuf_release(&realpath);
+	strbuf_release(&target);
 	return ret;
 }
 

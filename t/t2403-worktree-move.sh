@@ -271,4 +271,25 @@ test_expect_success 'move worktree with relative path to absolute path' '
 	test_cmp expect .git/worktrees/absolute/gitdir
 '
 
+test_expect_success SYMLINKS 'remove a linked worktree with a directory symlink as .git' '
+	git worktree add -b symlink-branch symlink-worktree &&
+	rm symlink-worktree/.git &&
+	ln -s ../.git/worktrees/symlink-worktree symlink-worktree/.git &&
+	test_cmp_rev "$(git -C symlink-worktree rev-parse HEAD)" symlink-branch &&
+	git worktree remove symlink-worktree &&
+	test_path_is_missing symlink-worktree &&
+	test_path_is_missing .git/worktrees/symlink-worktree &&
+	git show-ref --verify refs/heads/symlink-branch
+'
+
+test_expect_success SYMLINKS 'refuse to remove a worktree whose .git symlink points to the wrong directory' '
+	git worktree add -b wrong-branch wrong-target &&
+	rm wrong-target/.git &&
+	ln -s ../.git wrong-target/.git &&
+	test_must_fail git worktree remove wrong-target 2>err &&
+	test_grep "does not point back" err &&
+	test -L wrong-target/.git &&
+	test_path_is_dir .git/worktrees/wrong-target
+'
+
 test_done
