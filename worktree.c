@@ -9,6 +9,7 @@
 #include "refs.h"
 #include "setup.h"
 #include "strbuf.h"
+#include "tempfile.h"
 #include "worktree.h"
 #include "dir.h"
 #include "wt-status.h"
@@ -440,8 +441,12 @@ done:
 	return ret;
 }
 
+static void write_worktree_links(struct repository *repo,
+				 const char *dotgit, const char *gitdir,
+				 int use_relative_paths, int keep_symlink);
+
 void update_worktree_location(struct worktree *wt, const char *path_,
-			      int use_relative_paths)
+			      int use_relative_paths, int keep_symlink)
 {
 	struct strbuf path = STRBUF_INIT;
 	struct strbuf dotgit = STRBUF_INIT;
@@ -456,8 +461,8 @@ void update_worktree_location(struct worktree *wt, const char *path_,
 	strbuf_realpath(&path, path_, 1);
 	strbuf_addf(&dotgit, "%s/.git", path.buf);
 	if (fspathcmp(wt->path, path.buf)) {
-		write_worktree_linking_files(wt->repo, dotgit.buf,
-					     gitdir.buf, use_relative_paths);
+		write_worktree_links(wt->repo, dotgit.buf, gitdir.buf,
+				     use_relative_paths, keep_symlink);
 
 		free(wt->path);
 		wt->path = strbuf_detach(&path, NULL);
@@ -1111,9 +1116,24 @@ cleanup:
 	return res;
 }
 
-void write_worktree_linking_files(struct repository *repo,
-				  const char *dotgit, const char *gitdir,
-				  int use_relative_paths)
+static void replace_worktree_symlink(const char *dotgit, const char *target)
+{
+	struct strbuf template = STRBUF_INIT;
+	struct tempfile *tmp;
+
+	strbuf_addf(&template, "%s-XXXXXX", dotgit);
+	tmp = xmks_tempfile(template.buf);
+	if (close_tempfile_gently(tmp) ||
+	    unlink(get_tempfile_path(tmp)) ||
+	    symlink(target, get_tempfile_path(tmp)) ||
+	    rename_tempfile(&tmp, dotgit))
+		die_errno(_("cannot replace worktree symlink '%s'"), dotgit);
+	strbuf_release(&template);
+}
+
+static void write_worktree_links(struct repository *repo,
+				 const char *dotgit, const char *gitdir,
+				 int use_relative_paths, int keep_symlink)
 {
 	struct strbuf path = STRBUF_INIT;
 	struct strbuf repo_path = STRBUF_INIT;
@@ -1134,15 +1154,25 @@ void write_worktree_linking_files(struct repository *repo,
 		repo->repository_format_relative_worktrees = 1;
 	}
 
-	if (use_relative_paths) {
+	if (keep_symlink)
+		replace_worktree_symlink(dotgit, use_relative_paths ?
+					  relative_path(repo_path.buf, path.buf, &tmp) : repo_path.buf);
+	if (use_relative_paths)
 		write_file(gitdir, "%s/.git", relative_path(path.buf, repo_path.buf, &tmp));
-		write_file(dotgit, "gitdir: %s", relative_path(repo_path.buf, path.buf, &tmp));
-	} else {
+	else
 		write_file(gitdir, "%s/.git", path.buf);
-		write_file(dotgit, "gitdir: %s", repo_path.buf);
-	}
+	if (!keep_symlink)
+		write_file(dotgit, "gitdir: %s", use_relative_paths ?
+			   relative_path(repo_path.buf, path.buf, &tmp) : repo_path.buf);
 
 	strbuf_release(&path);
 	strbuf_release(&repo_path);
 	strbuf_release(&tmp);
+}
+
+void write_worktree_linking_files(struct repository *repo,
+				  const char *dotgit, const char *gitdir,
+				  int use_relative_paths)
+{
+	write_worktree_links(repo, dotgit, gitdir, use_relative_paths, 0);
 }

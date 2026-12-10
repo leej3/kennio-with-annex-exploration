@@ -134,7 +134,7 @@ int validate_worktree(const struct worktree *wt,
  * Update worktrees/xxx/gitdir with the new path.
  */
 void update_worktree_location(struct worktree *wt, const char *path_,
-			      int use_relative_paths);
+			      int use_relative_paths, int keep_symlink);
 
 typedef void (* worktree_repair_fn)(int iserr, const char *path,
 				    const char *msg, void *cb_data);

@@ -292,4 +292,21 @@ test_expect_success SYMLINKS 'refuse to remove a worktree whose .git symlink poi
 	test_path_is_dir .git/worktrees/wrong-target
 '
 
+test_expect_success SYMLINKS 'move a linked worktree with a directory symlink as .git' '
+	git worktree add -b move-link-branch move-link &&
+	rm move-link/.git &&
+	ln -s ../.git/worktrees/move-link move-link/.git &&
+	echo local-content >move-link/local-data &&
+	mkdir -p deeper &&
+	git worktree move --relative-paths move-link deeper/moved-link &&
+	test_path_is_missing move-link &&
+	test -L deeper/moved-link/.git &&
+	test_cmp_rev "$(git -C deeper/moved-link rev-parse HEAD)" move-link-branch &&
+	echo local-content >expect &&
+	test_cmp expect deeper/moved-link/local-data &&
+	git worktree move --no-relative-paths deeper/moved-link move-link &&
+	test -L move-link/.git &&
+	test_cmp expect move-link/local-data
+'
+
 test_done
