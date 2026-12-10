@@ -1,0 +1,10 @@
+{
+  "forge_revision": "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab",
+  "forge_version": "kenn-forge 4d6ec428-annex.2 (4d6ec428f848d809a5ec3555bed40e5f2d1d89ab) built unknown",
+  "binary_sha256": "469c60b5534396a7229d11785078d475b0090a574b8694fc3e7049e049ef50d8",
+  "browser": "153.0.8010.12",
+  "initial_registration": "first runtime on discovered checkout",
+  "original_record_after_explicit_registration": "same ID at moved path",
+  "runtime_after_reload": "same running session and tmux pane",
+  "annex_payload_preserved": true
+}

@@ -1,0 +1,11 @@
+diff --git a/internal/daemon/controller.go b/internal/daemon/controller.go
+--- a/internal/daemon/controller.go
++++ b/internal/daemon/controller.go
+@@ -445,6 +445,7 @@ func (c *Controller) launchDetached(ctx context.Context, exited chan<- error) err
+ 	return kitdaemon.StartDetached(ctx, kitdaemon.StartDetachedOptions{
+ 		Executable: c.options.Executable,
+ 		Args:       []string{"serve", "--daemon-child"},
++		Dir:        c.options.Home,
+ 		Env: environmentWithCanonicalHome(
+ 			c.options.Environment,
+ 			c.options.Home,

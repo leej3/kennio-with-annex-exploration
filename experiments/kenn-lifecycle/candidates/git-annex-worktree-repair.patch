@@ -1,0 +1,295 @@
+diff --git a/builtin/worktree.c b/builtin/worktree.c
+index 78a2409ac5..322e88644f 100644
+--- a/builtin/worktree.c
++++ b/builtin/worktree.c
+@@ -1514,14 +1514,16 @@ static int repair(int ac, const char **av, const char *prefix,
+ 			 N_("use relative paths for worktrees")),
+ 		OPT_END()
+ 	};
+-	int rc = 0;
++	int rc = 0, skip_implicit = 0;
+ 
+ 	ac = parse_options(ac, av, prefix, options, git_worktree_repair_usage, 0);
+ 	p = ac > 0 ? av : self;
+ 	for (; *p; p++)
+-		repair_worktree_at_path(the_repository, *p, report_repair,
+-					&rc, use_relative_paths);
+-	repair_worktrees(the_repository, report_repair, &rc, use_relative_paths);
++		if (repair_worktree_at_path(the_repository, *p, report_repair,
++					    &rc, use_relative_paths) < 0)
++			skip_implicit = 1;
++	if (!skip_implicit)
++		repair_worktrees(the_repository, report_repair, &rc, use_relative_paths);
+ 	return rc;
+ }
+ 
+diff --git a/t/t2406-worktree-repair.sh b/t/t2406-worktree-repair.sh
+index d4e53d492b..edf52671c3 100755
+--- a/t/t2406-worktree-repair.sh
++++ b/t/t2406-worktree-repair.sh
+@@ -284,4 +284,55 @@ test_expect_success 'repair relative to absolute from main worktree' '
+ 	test_cmp expect-gitfile side/.git
+ '
+ 
++test_expect_success SYMLINKS 'repair moved .git symlink at each interruption point' '
++	for phase in dangling rewritten
++	do
++		git worktree add --relative-paths --detach orig &&
++		mkdir -p deeper &&
++		mv orig deeper/moved &&
++		rm deeper/moved/.git &&
++		case "$phase" in
++		dangling) target=../.git/worktrees/orig ;;
++		rewritten) target=../../.git/worktrees/orig ;;
++		esac &&
++		ln -s "$target" deeper/moved/.git &&
++		git worktree repair --relative-paths deeper/moved &&
++		test -L deeper/moved/.git &&
++		test_cmp_rev HEAD "$(git -C deeper/moved rev-parse HEAD)" &&
++		git worktree repair --relative-paths deeper/moved 2>err &&
++		test_must_be_empty err &&
++		git worktree remove deeper/moved || return 1
++	done
++'
++
++test_expect_success SYMLINKS 'repair refuses a copy and an unrelated dangling symlink' '
++	test_when_finished "rm -rf orig copied && git worktree prune" &&
++	git worktree add --detach orig &&
++	rm orig/.git &&
++	ln -s ../.git/worktrees/orig orig/.git &&
++	mkdir copied &&
++	ln -s ../.git/worktrees/orig copied/.git &&
++	cp .git/worktrees/orig/gitdir expect &&
++	test_must_fail git worktree repair copied &&
++	test_cmp expect .git/worktrees/orig/gitdir &&
++	rm -rf orig &&
++	rm copied/.git &&
++	ln -s ../absent/worktrees/orig copied/.git &&
++	test_must_fail git worktree repair copied &&
++	test_cmp expect .git/worktrees/orig/gitdir &&
++	test "$(readlink copied/.git)" = ../absent/worktrees/orig
++'
++
++test_expect_success SYMLINKS 'rejected move repair leaves a replacement checkout intact' '
++	test_when_finished "rm -rf orig moved separate && git worktree prune" &&
++	git worktree add --detach orig &&
++	rm orig/.git &&
++	ln -s ../.git/worktrees/orig orig/.git &&
++	mv orig moved &&
++	git init --separate-git-dir=separate orig &&
++	cp orig/.git expect &&
++	test_must_fail git worktree repair moved &&
++	test_cmp expect orig/.git
++'
++
+ test_done
+diff --git a/worktree.c b/worktree.c
+index 27625b8416..7d362aa841 100644
+--- a/worktree.c
++++ b/worktree.c
+@@ -686,6 +686,17 @@ static void repair_gitfile(struct worktree *wt,
+ 	if (!err)
+ 		dotgit_contents = contents.buf;
+ 
++	/*
++	 * A directory symlink belongs to this worktree only when it resolves
++	 * to its registered gitdir. In particular, never follow a dangling
++	 * link to create a replacement gitfile.
++	 */
++	if (err && !strbuf_readlink(&backlink, dotgit.buf, 0)) {
++		if (validate_worktree(wt, NULL, WT_VALIDATE_WORKTREE_DIR_SYMLINK))
++			fn(1, dotgit.buf, _("invalid worktree .git symlink"), cb_data);
++		goto done;
++	}
++
+ 	if (dotgit_contents) {
+ 		if (is_absolute_path(dotgit_contents)) {
+ 			strbuf_addstr(&backlink, dotgit_contents);
+@@ -840,11 +851,81 @@ static ssize_t infer_backlink(struct repository *repo,
+ 	return -1;
+ }
+ 
++/*
++ * A move can stop after rename(), or after rewriting the checkout's
++ * symlink but before updating gitdir. Verify the registration using the
++ * link at its current location, or the link text at its recorded location
++ * when the current target is missing. The basename alone is insufficient.
++ */
++static int repair_moved_symlink(struct repository *repo, const char *path,
++				 const char *dotgit, const char *target,
++				 worktree_repair_fn fn, void *cb_data,
++				 int use_relative_paths)
++{
++	struct worktree **worktrees = get_worktrees_internal(repo, 1);
++	struct strbuf admin = STRBUF_INIT, tmp = STRBUF_INIT;
++	struct strbuf current = STRBUF_INIT;
++	struct stat st;
++	const char *id = find_last_dir_sep(target);
++	int dangling = stat(dotgit, &st) < 0;
++	int ret = 0;
++
++	id = id ? id + 1 : target;
++	if (dangling && errno != ENOENT)
++		goto invalid;
++	if (!dangling && !strbuf_realpath(&current, dotgit, 0))
++		goto invalid;
++
++	for (size_t i = 1; worktrees[i]; i++)
++		if (!fspathcmp(worktrees[i]->path, path) && strcmp(worktrees[i]->id, id))
++			goto invalid;
++
++	for (size_t i = 1; worktrees[i]; i++) {
++		struct worktree *wt = worktrees[i];
++
++		if (strcmp(wt->id, id))
++			continue;
++		repo_common_path_replace(repo, &admin, "worktrees/%s", wt->id);
++		if (!strbuf_realpath(&admin, admin.buf, 0) || !is_git_directory(admin.buf))
++			break;
++		if (dangling) {
++			if (is_absolute_path(target) ||
++			    fspathcmp(target, relative_path(admin.buf, wt->path, &tmp)))
++				break;
++		} else if (fspathcmp(current.buf, admin.buf)) {
++			break;
++		}
++		if (!fspathcmp(wt->path, path)) {
++			if (!dangling)
++				goto done;
++			break;
++		}
++		/* A copy must not take over a registered checkout. */
++		if (!lstat(wt->path, &st) || errno != ENOENT)
++			break;
++
++		strbuf_addstr(&admin, "/gitdir");
++		fn(0, admin.buf, _("repairing moved worktree symlink"), cb_data);
++		write_worktree_links(repo, dotgit, admin.buf, use_relative_paths, 1);
++		goto done;
++	}
++
++invalid:
++	fn(1, dotgit, _("unable to verify moved worktree symlink"), cb_data);
++	ret = -1;
++done:
++	free_worktrees(worktrees);
++	strbuf_release(&current);
++	strbuf_release(&admin);
++	strbuf_release(&tmp);
++	return ret;
++}
++
+ /*
+  * Repair <repo>/worktrees/<id>/gitdir if missing, corrupt, or not pointing at
+  * the worktree's path.
+  */
+-void repair_worktree_at_path(struct repository *repo,
++int repair_worktree_at_path(struct repository *repo,
+ 			     const char *path,
+ 			     worktree_repair_fn fn, void *cb_data,
+ 			     int use_relative_paths)
+@@ -854,9 +935,11 @@ void repair_worktree_at_path(struct repository *repo,
+ 	struct strbuf inferred_backlink = STRBUF_INIT;
+ 	struct strbuf gitdir = STRBUF_INIT;
+ 	struct strbuf olddotgit = STRBUF_INIT;
++	struct strbuf worktree_path = STRBUF_INIT;
++	struct stat st;
+ 	char *dotgit_contents = NULL;
+ 	const char *repair = NULL;
+-	int err;
++	int err, ret = 0;
+ 
+ 	if (!fn)
+ 		fn = repair_noop;
+@@ -864,7 +947,18 @@ void repair_worktree_at_path(struct repository *repo,
+ 	if (is_main_worktree_path(repo, path))
+ 		goto done;
+ 
+-	strbuf_addf(&dotgit, "%s/.git", path);
++	if (!strbuf_realpath(&worktree_path, path, 0) || !is_directory(worktree_path.buf)) {
++		fn(1, path, _("not a valid path"), cb_data);
++		goto done;
++	}
++	strbuf_addf(&dotgit, "%s/.git", worktree_path.buf);
++	if (!strbuf_readlink(&backlink, dotgit.buf, 0) &&
++	    (stat(dotgit.buf, &st) || S_ISDIR(st.st_mode))) {
++		ret = repair_moved_symlink(repo, worktree_path.buf, dotgit.buf,
++					   backlink.buf, fn, cb_data, use_relative_paths);
++		goto done;
++	}
++	strbuf_reset(&backlink);
+ 	if (!strbuf_realpath(&dotgit, dotgit.buf, 0)) {
+ 		fn(1, path, _("not a valid path"), cb_data);
+ 		goto done;
+@@ -941,11 +1035,13 @@ void repair_worktree_at_path(struct repository *repo,
+ 	}
+ done:
+ 	free(dotgit_contents);
++	strbuf_release(&worktree_path);
+ 	strbuf_release(&olddotgit);
+ 	strbuf_release(&backlink);
+ 	strbuf_release(&inferred_backlink);
+ 	strbuf_release(&gitdir);
+ 	strbuf_release(&dotgit);
++	return ret;
+ }
+ 
+ int should_prune_worktree(struct repository *repo,
+@@ -1154,16 +1250,33 @@ static void write_worktree_links(struct repository *repo,
+ 		repo->repository_format_relative_worktrees = 1;
+ 	}
+ 
+-	if (keep_symlink)
++	if (keep_symlink) {
++		struct strbuf name = STRBUF_INIT, contents = STRBUF_INIT;
++		struct tempfile *backlink;
++		struct stat st;
++
++		/* Leave the old backlink readable until its replacement is complete. */
++		if (stat(gitdir, &st))
++			die_errno(_("cannot stat '%s'"), gitdir);
++		strbuf_addf(&name, "%s-XXXXXX", gitdir);
++		backlink = xmks_tempfile(name.buf);
++		strbuf_addf(&contents, "%s/.git\n", use_relative_paths ?
++			    relative_path(path.buf, repo_path.buf, &tmp) : path.buf);
++		if (fchmod(get_tempfile_fd(backlink), st.st_mode & 0777) ||
++		    write_in_full(get_tempfile_fd(backlink), contents.buf, contents.len) < 0)
++			die_errno(_("cannot write worktree backlink '%s'"), gitdir);
+ 		replace_worktree_symlink(dotgit, use_relative_paths ?
+-					  relative_path(repo_path.buf, path.buf, &tmp) : repo_path.buf);
+-	if (use_relative_paths)
+-		write_file(gitdir, "%s/.git", relative_path(path.buf, repo_path.buf, &tmp));
+-	else
+-		write_file(gitdir, "%s/.git", path.buf);
+-	if (!keep_symlink)
++					 relative_path(repo_path.buf, path.buf, &tmp) : repo_path.buf);
++		if (rename_tempfile(&backlink, gitdir))
++			die_errno(_("cannot replace worktree backlink '%s'"), gitdir);
++		strbuf_release(&contents);
++		strbuf_release(&name);
++	} else {
++		write_file(gitdir, "%s/.git", use_relative_paths ?
++			   relative_path(path.buf, repo_path.buf, &tmp) : path.buf);
+ 		write_file(dotgit, "gitdir: %s", use_relative_paths ?
+ 			   relative_path(repo_path.buf, path.buf, &tmp) : repo_path.buf);
++	}
+ 
+ 	strbuf_release(&path);
+ 	strbuf_release(&repo_path);
+diff --git a/worktree.h b/worktree.h
+index ccee41579b..9581256729 100644
+--- a/worktree.h
++++ b/worktree.h
+@@ -167,9 +167,10 @@ void repair_worktree_after_gitdir_move(struct worktree *wt, const char *old_path
+  * worktree move"). For each repair made or error encountered while attempting
+  * a repair, the callback function, if non-NULL, is called with the path of the
+  * worktree and a description of the repair or error, along with the callback
+- * user-data.
++ * user-data. Return -1 when a subsequent implicit repair could rewrite a
++ * different checkout at the old location of a moved worktree.
+  */
+-void repair_worktree_at_path(struct repository *repo,
++int repair_worktree_at_path(struct repository *repo,
+ 			     const char *path,
+ 			     worktree_repair_fn fn,
+ 			     void *cb_data, int use_relative_paths);

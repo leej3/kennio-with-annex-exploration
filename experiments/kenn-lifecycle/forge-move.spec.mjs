@@ -9,7 +9,7 @@ import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
-const forgeRevision = "0af191d6ebfa6c1102bb8005fa90c442bace4270";
+const releaseRevision = "0af191d6ebfa6c1102bb8005fa90c442bace4270";
 const archiveName = "forge_0.11.0_darwin_arm64.tar.gz";
 const archiveURL = "https://github.com/kenn-io/forge/releases/download/v0.11.0/" + archiveName;
 const archiveHash = "34fd86fafbb14163e312ccb0be4583a2555ce4d3eb6efdbed28641d1cd304a66";
@@ -50,7 +50,7 @@ async function status(page, path, expected, method, body) {
   return response.body;
 }
 
-test("Forge keeps a moved annex worktree's live session on the stale record", async ({ page, request }, testInfo) => {
+test("Follow a moved annex worktree and its live Forge session", async ({ page, request }, testInfo) => {
   const patchedGit = process.env.KENN_PATCHED_GIT;
   expect(patchedGit, "Set KENN_PATCHED_GIT to the candidate Git wrapper printed by replay.sh git").toBeTruthy();
   expect([process.platform, process.arch]).toEqual(["darwin", "arm64"]);
@@ -65,13 +65,20 @@ test("Forge keeps a moved annex worktree's live session on the stale record", as
   mkdirSync(dirname(destination));
   const originalHash = checksum(join(linked, "payload.bin"));
 
-  const archive = join(sandbox, archiveName);
-  run("curl", ["--fail", "--silent", "--show-error", "--location", "--max-time", "45", "--output", archive, archiveURL]);
-  expect(checksum(archive)).toBe(archiveHash);
-  run("tar", ["-xzf", archive, "-C", sandbox, "kenn-forge"]);
-  const forge = join(sandbox, "kenn-forge");
+  const candidate = process.env.KENN_PATCHED_FORGE;
+  const forgeRevision = candidate ? "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab" : releaseRevision;
+  const upgrade = candidate && process.env.KENN_FORGE_TEST_UPGRADE === "1";
+  const release = join(sandbox, "kenn-forge");
+  if (!candidate || upgrade) {
+    const archive = join(sandbox, archiveName);
+    run("curl", ["--fail", "--silent", "--show-error", "--location", "--max-time", "45", "--output", archive, archiveURL]);
+    expect(checksum(archive)).toBe(archiveHash);
+    run("tar", ["-xzf", archive, "-C", sandbox, "kenn-forge"]);
+  }
+  const forge = candidate ? resolve(candidate) : release;
   const version = run(forge, ["version"]);
   expect(version).toContain(forgeRevision);
+  if (candidate) expect(version).toContain("annex.2");
 
   const port = await loopbackPort();
   const baseURL = "http://127.0.0.1:" + port;
@@ -101,30 +108,88 @@ test("Forge keeps a moved annex worktree's live session on the stale record", as
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_SYSTEM: "/dev/null",
   };
-  const log = join(sandbox, "forge.log");
-  const logFD = openSync(log, "w");
-  const server = spawn(forge, ["serve", "--config", config, "--disable-sync"], {
-    cwd: sandbox, env, stdio: ["ignore", logFD, logFD],
-  });
-  closeSync(logFD);
-  const stopped = once(server, "exit");
-  const tmux = (...args) => run("tmux", [...tmuxArgs, ...args], { env });
-  try {
-    await expect.poll(async () => {
-      try {
-        const res = await request.get(baseURL + "/healthz", { timeout: 1000 });
-        return (await res.json()).revision;
-      } catch {
-        return undefined;
-      }
-    }, { message: "Pinned Forge health check. Server log: " + log }).toBe(forgeRevision);
-
-    await page.goto(baseURL + "/workspaces");
-    const { id: project } = await status(page, "/projects", 201, "POST", {
+  function serve(binary, logName) {
+    const log = join(sandbox, logName);
+    const fd = openSync(log, "w");
+    const child = spawn(binary, ["serve", "--config", config, "--disable-sync"], {
+      cwd: sandbox, env, stdio: ["ignore", fd, fd],
+    });
+    closeSync(fd);
+    const stopped = once(child, "exit");
+    return {
+      async ready(revision) {
+        await expect.poll(async () => {
+          try {
+            const res = await request.get(baseURL + "/healthz", { timeout: 1000 });
+            return (await res.json()).revision;
+          } catch {
+            return undefined;
+          }
+        }, { message: "Pinned Forge health check. Server log: " + log }).toBe(revision);
+      },
+      async stop() {
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+        await stopped;
+      },
+    };
+  }
+  async function addProject() {
+    const { id } = await status(page, "/projects", 201, "POST", {
       local_path: primary, display_name: syntheticProject,
     });
+    return id;
+  }
+  const tmux = (...args) => run("tmux", [...tmuxArgs, ...args], { env });
+  const paneFor = (session) => tmux("list-panes", "-t", "=" + session.tmux_session, "-F", "#{pane_id} #{pane_pid}");
+  let legacy;
+  if (upgrade) {
+    const previous = serve(release, "release.log");
+    try {
+      await previous.ready(releaseRevision);
+      await page.goto(baseURL + "/workspaces");
+      const id = await addProject();
+      const row = await status(page, "/projects/" + id + "/worktrees", 201, "POST", {
+        branch: "linked", path: linked,
+      });
+      const runtime = "/projects/" + id + "/worktrees/" + row.id + "/runtime";
+      const session = await status(page, runtime + "/sessions", 200, "POST", {
+        command: ["/bin/sleep", "120"], session_key: "release-probe", label: "Release probe",
+      });
+      legacy = { project: id, worktree: row.id, runtime, session, pane: paneFor(session) };
+    } finally {
+      await previous.stop();
+    }
+  }
+  const server = serve(forge, "forge.log");
+  try {
+    await server.ready(forgeRevision);
+    await page.goto(baseURL + "/workspaces");
+    const project = legacy?.project ?? await addProject();
     const collection = "/projects/" + project + "/worktrees";
-    const old = await status(page, collection, 201, "POST", { branch: "linked", path: linked });
+    if (legacy) {
+      // The first legacy runtime request requires the owner's one-time decision.
+      await status(page, legacy.runtime, 409);
+      expect(paneFor(legacy.session)).toBe(legacy.pane);
+      const adopt = { branch: "linked", path: linked };
+      await status(page, collection, 409, "POST", adopt);
+      await status(page, collection, 409, "POST", {
+        ...adopt, confirm_legacy_worktree_id: "wtr_incorrect",
+      });
+      const confirmed = await status(page, collection, 201, "POST", {
+        ...adopt, confirm_legacy_worktree_id: legacy.worktree,
+      });
+      expect(confirmed.id).toBe(legacy.worktree);
+      const runtime = await status(page, legacy.runtime, 200);
+      expect(runtime.sessions).toEqual(expect.arrayContaining([
+        expect.objectContaining({ key: legacy.session.key, tmux_session: legacy.session.tmux_session }),
+      ]));
+      expect(paneFor(legacy.session)).toBe(legacy.pane);
+    }
+    const old = candidate && !legacy
+      ? (await status(page, collection, 200)).worktrees.find(row => row.path === linked)
+      : await status(page, collection, 201, "POST", { branch: "linked", path: linked });
+    expect(old, "Project discovery should find the linked annex checkout").toBeDefined();
+    if (legacy) expect(old.id).toBe(legacy.worktree);
     const oldRuntime = collection + "/" + old.id + "/runtime";
     const session = await status(page, oldRuntime + "/sessions", 200, "POST", {
       command: ["/bin/sh", "-c", "printf 'annex-move-probe\\n'; exec /bin/sleep 120"],
@@ -135,7 +200,7 @@ test("Forge keeps a moved annex worktree's live session on the stale record", as
     expect(initialRuntime.sessions).toEqual(expect.arrayContaining([
       expect.objectContaining({ key: session.key, worktree_id: old.id }),
     ]));
-    const paneIdentity = () => tmux("list-panes", "-t", "=" + session.tmux_session, "-F", "#{pane_id} #{pane_pid}");
+    const paneIdentity = () => paneFor(session);
     const initialPane = paneIdentity();
     expect(initialPane).toMatch(/^%\d+ \d+$/);
     const [pane] = initialPane.split(" ");
@@ -153,6 +218,47 @@ test("Forge keeps a moved annex worktree's live session on the stale record", as
     await dialog.getByRole("button", { name: /^Filter repositories/ }).click();
     await expect(dialog.getByRole("option", { name: syntheticProject })).toBeVisible();
     await page.keyboard.press("Escape");
+
+    if (candidate) {
+      const moved = await status(page, collection, 201, "POST", { branch: "linked", path: destination });
+      expect(moved.id).toBe(old.id);
+      await page.reload();
+      const inventory = await status(page, collection, 200);
+      expect(inventory.worktrees.filter((row) => row.branch === "linked")).toMatchObject([
+        { id: old.id, path: destination },
+      ]);
+      const live = await status(page, oldRuntime, 200);
+      expect(live.sessions).toEqual(expect.arrayContaining([
+        expect.objectContaining({ key: session.key, worktree_id: old.id, status: "running",
+          tmux_session: session.tmux_session }),
+      ]));
+      expect(paneIdentity()).toBe(initialPane);
+      if (legacy) {
+        expect(live.sessions).toEqual(expect.arrayContaining([
+          expect.objectContaining({ key: legacy.session.key, tmux_session: legacy.session.tmux_session }),
+        ]));
+        expect(paneFor(legacy.session)).toBe(legacy.pane);
+      }
+      expect(tmux("capture-pane", "-p", "-t", pane)).toContain("annex-move-probe");
+      expect(checksum(join(destination, "payload.bin"))).toBe(originalHash);
+      const resultPath = testInfo.outputPath("observation.json");
+      writeFileSync(resultPath, JSON.stringify({
+        forge_revision: forgeRevision,
+        forge_version: version,
+        binary_sha256: checksum(forge),
+        browser: page.context().browser().version(),
+        initial_registration: legacy ? "unchanged release DB worktree ID" : "first runtime on discovered checkout",
+        ...(legacy ? {
+          release_session_after_upgrade: "same running pane before and after one-time owner confirmation",
+          unconfirmed_legacy_runtime_status: 409,
+        } : {}),
+        original_record_after_explicit_registration: "same ID at moved path",
+        runtime_after_reload: "same running session and tmux pane",
+        annex_payload_preserved: true,
+      }, null, 2) + "\n");
+      await testInfo.attach("observation", { path: resultPath, contentType: "application/json" });
+      return;
+    }
 
     const afterMove = await status(page, collection, 200);
     expect(afterMove.worktrees.filter((row) => row.branch === "linked")).toMatchObject([
@@ -196,9 +302,6 @@ test("Forge keeps a moved annex worktree's live session on the stale record", as
     await testInfo.attach("observation", { path: resultPath, contentType: "application/json" });
   } finally {
     try { tmux("kill-server"); } catch { /* The isolated server may already be gone. */ }
-    if (server.exitCode === null && server.signalCode === null) {
-      server.kill("SIGTERM");
-    }
-    await stopped;
+    await server.stop();
   }
 });

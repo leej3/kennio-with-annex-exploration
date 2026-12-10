@@ -1,0 +1,575 @@
+diff --git a/frontend/openapi/openapi.yaml b/frontend/openapi/openapi.yaml
+index 862357a..d59cdb6 100644
+--- a/frontend/openapi/openapi.yaml
++++ b/frontend/openapi/openapi.yaml
+@@ -8702,6 +8702,9 @@ components:
+           type: string
+         branch:
+           type: string
++        confirm_legacy_worktree_id:
++          description: Confirm that this linked checkout owns an unmarked pre-upgrade worktree ID and its sessions.
++          type: string
+         create_on_disk:
+           type: boolean
+         path:
+diff --git a/frontend/src/lib/api/generated/models/registerWorktreeInputBody.ts b/frontend/src/lib/api/generated/models/registerWorktreeInputBody.ts
+index 5366624..110357b 100644
+--- a/frontend/src/lib/api/generated/models/registerWorktreeInputBody.ts
++++ b/frontend/src/lib/api/generated/models/registerWorktreeInputBody.ts
+@@ -8,6 +8,8 @@ export interface RegisterWorktreeInputBody {
+   base_dir?: string;
+   base_ref?: string;
+   branch: string;
++  /** Confirm that this linked checkout owns an unmarked pre-upgrade worktree ID and its sessions. */
++  confirm_legacy_worktree_id?: string;
+   create_on_disk?: boolean;
+   path?: string;
+   setup_script?: string;
+diff --git a/internal/apiclient/generated/client.go b/internal/apiclient/generated/client.go
+index 1997ba3..3dce94a 100644
+--- a/internal/apiclient/generated/client.go
++++ b/internal/apiclient/generated/client.go
+@@ -74396,14 +74396,17 @@ type RegisterProjectInputBody struct {
+ 
+ type RegisterWorktreeInputBody struct {
+ 	// Schema A URL to the JSON Schema for this object.
+-	Schema       *string `json:"$schema,omitempty"`
+-	BaseDir      *string `json:"base_dir,omitempty"`
+-	BaseRef      *string `json:"base_ref,omitempty"`
+-	Branch       string  `json:"branch"`
+-	CreateOnDisk *bool   `json:"create_on_disk,omitempty"`
+-	Path         *string `json:"path,omitempty"`
+-	SetupScript  *string `json:"setup_script,omitempty"`
+-	WorktreeName *string `json:"worktree_name,omitempty"`
++	Schema  *string `json:"$schema,omitempty"`
++	BaseDir *string `json:"base_dir,omitempty"`
++	BaseRef *string `json:"base_ref,omitempty"`
++	Branch  string  `json:"branch"`
++
++	// ConfirmLegacyWorktreeID Confirm that this linked checkout owns an unmarked pre-upgrade worktree ID and its sessions.
++	ConfirmLegacyWorktreeID *string `json:"confirm_legacy_worktree_id,omitempty"`
++	CreateOnDisk            *bool   `json:"create_on_disk,omitempty"`
++	Path                    *string `json:"path,omitempty"`
++	SetupScript             *string `json:"setup_script,omitempty"`
++	WorktreeName            *string `json:"worktree_name,omitempty"`
+ }
+ 
+ type RelayActivity struct {
+diff --git a/internal/db/migrations/000114_project_worktree_registration.down.sql b/internal/db/migrations/000114_project_worktree_registration.down.sql
+new file mode 100644
+index 0000000..68e3347
+--- /dev/null
++++ b/internal/db/migrations/000114_project_worktree_registration.down.sql
+@@ -0,0 +1 @@
++ALTER TABLE forge_project_worktrees DROP COLUMN registration;
+diff --git a/internal/db/migrations/000114_project_worktree_registration.up.sql b/internal/db/migrations/000114_project_worktree_registration.up.sql
+new file mode 100644
+index 0000000..6390d5b
+--- /dev/null
++++ b/internal/db/migrations/000114_project_worktree_registration.up.sql
+@@ -0,0 +1,5 @@
++-- Existing databases contain path-only registrations. Discovery identifies new
++-- inventory rows so a verified move can replace a still-unused placeholder.
++ALTER TABLE forge_project_worktrees ADD COLUMN registration TEXT NOT NULL DEFAULT '';
++UPDATE forge_project_worktrees SET registration = 'legacy'
++WHERE path <> (SELECT local_path FROM forge_projects WHERE id = forge_project_worktrees.project_id);
+diff --git a/internal/db/queries_projects.go b/internal/db/queries_projects.go
+index cd4b047..3c25445 100644
+--- a/internal/db/queries_projects.go
++++ b/internal/db/queries_projects.go
+@@ -53,6 +53,7 @@ type ProjectWorktree struct {
+ 	Path               string
+ 	IsStale            bool
+ 	IsHidden           bool
++	Registration       string
+ 	SessionBackend     string
+ 	LinkedIssueNumbers []int
+ 	CreatedAt          time.Time
+@@ -240,9 +241,10 @@ func (d *DB) DeleteProjectWorktree(ctx context.Context, projectID, worktreeID st
+ // CreateProjectWorktreeInput collects fields for registering a worktree the
+ // caller has already created on disk.
+ type CreateProjectWorktreeInput struct {
+-	ProjectID string
+-	Branch    string
+-	Path      string
++	VerifiedID string // Existing marked row whose Git identity the caller verified.
++	ProjectID  string
++	Branch     string
++	Path       string
+ }
+ 
+ // CreateProjectWorktree persists a worktree record. The caller must have
+@@ -278,7 +280,7 @@ func (d *DB) CreateProjectWorktree(ctx context.Context, in CreateProjectWorktree
+ 	)
+ 	if err != nil {
+ 		if isUniqueConstraintErr(err, "forge_project_worktrees.path") {
+-			return d.adoptProjectWorktreeByPath(ctx, projectID, branch, path)
++			return d.adoptProjectWorktreeByPath(ctx, projectID, branch, path, in.VerifiedID)
+ 		}
+ 		return nil, fmt.Errorf("insert project worktree: %w", err)
+ 	}
+@@ -292,7 +294,7 @@ func (d *DB) CreateProjectWorktree(ctx context.Context, in CreateProjectWorktree
+ // refreshed and its stale flag cleared. A path owned by a different project is a
+ // genuine conflict.
+ func (d *DB) adoptProjectWorktreeByPath(
+-	ctx context.Context, projectID, branch, path string,
++	ctx context.Context, projectID, branch, path, verifiedID string,
+ ) (*ProjectWorktree, error) {
+ 	var id, owner string
+ 	if err := d.roQueryRowContext(ctx,
+@@ -304,21 +306,28 @@ func (d *DB) adoptProjectWorktreeByPath(
+ 	if owner != projectID {
+ 		return nil, ErrWorktreePathTaken
+ 	}
+-	if _, err := d.execContext(ctx,
++	res, err := d.execContext(ctx,
+ 		`UPDATE forge_project_worktrees
+-		 SET branch = ?, is_stale = 0, updated_at = (datetime('now'))
+-		 WHERE id = ?`,
+-		branch, id,
+-	); err != nil {
++         SET branch = ?, is_stale = 0, updated_at = (datetime('now'))
++         WHERE id = ? AND path = ? AND (registration NOT IN ('marked','legacy') OR id = ?)`,
++		branch, id, path, verifiedID)
++	if err != nil {
+ 		return nil, fmt.Errorf("adopt worktree at %s: %w", path, err)
+ 	}
++	n, err := res.RowsAffected()
++	if err != nil {
++		return nil, err
++	}
++	if n != 1 {
++		return nil, ErrWorktreePathTaken
++	}
+ 	return d.GetProjectWorktreeByID(ctx, id)
+ }
+ 
+ // GetProjectWorktreeByID returns one worktree by id.
+ func (d *DB) GetProjectWorktreeByID(ctx context.Context, id string) (*ProjectWorktree, error) {
+ 	row := d.roQueryRowContext(ctx,
+-		`SELECT id, project_id, branch, path, is_stale, is_hidden, session_backend, linked_issue_numbers, created_at, updated_at
++		`SELECT id, project_id, branch, path, is_stale, is_hidden, session_backend, linked_issue_numbers, registration, created_at, updated_at
+ 		 FROM forge_project_worktrees WHERE id = ?`,
+ 		id,
+ 	)
+@@ -330,7 +339,7 @@ func (d *DB) GetProjectWorktreeByID(ctx context.Context, id string) (*ProjectWor
+ // stale-removal route resolves a worktree from its fleet scoped key this way.
+ func (d *DB) GetProjectWorktreeByPath(ctx context.Context, path string) (*ProjectWorktree, error) {
+ 	row := d.roQueryRowContext(ctx,
+-		`SELECT id, project_id, branch, path, is_stale, is_hidden, session_backend, linked_issue_numbers, created_at, updated_at
++		`SELECT id, project_id, branch, path, is_stale, is_hidden, session_backend, linked_issue_numbers, registration, created_at, updated_at
+ 		 FROM forge_project_worktrees WHERE path = ?`,
+ 		path,
+ 	)
+@@ -344,7 +353,7 @@ func (d *DB) ListProjectWorktrees(ctx context.Context, projectID string) ([]Proj
+ 		return nil, err
+ 	}
+ 	rows, err := d.roQueryContext(ctx,
+-		`SELECT id, project_id, branch, path, is_stale, is_hidden, session_backend, linked_issue_numbers, created_at, updated_at
++		`SELECT id, project_id, branch, path, is_stale, is_hidden, session_backend, linked_issue_numbers, registration, created_at, updated_at
+ 		 FROM forge_project_worktrees
+ 		 WHERE project_id = ?
+ 		 ORDER BY created_at, id`,
+@@ -505,8 +514,8 @@ func (d *DB) ReconcileProjectInventory(
+ 			}
+ 			if _, err := tx.ExecContext(ctx, `
+ 				INSERT INTO forge_project_worktrees
+-				    (id, project_id, branch, path, is_stale, updated_at)
+-				VALUES (?, ?, ?, ?, 0, ?)
++				    (id, project_id, branch, path, is_stale, updated_at, registration)
++				VALUES (?, ?, ?, ?, 0, ?, 'discovered')
+ 				ON CONFLICT(path) DO UPDATE SET
+ 				    branch     = excluded.branch,
+ 				    is_stale   = 0,
+@@ -799,7 +808,7 @@ func scanProjectWorktreeFields(
+ 	)
+ 	if err := scanner.Scan(
+ 		&w.ID, &w.ProjectID, &w.Branch, &w.Path,
+-		&isStale, &isHidden, &w.SessionBackend, &linkedIssues,
++		&isStale, &isHidden, &w.SessionBackend, &linkedIssues, &w.Registration,
+ 		&w.CreatedAt, &w.UpdatedAt,
+ 	); err != nil {
+ 		return nil, err
+@@ -934,24 +943,60 @@ func isUniqueConstraintErr(err error, suffix string) bool {
+ 
+ // UpdateProjectWorktreePath relocates the registered worktree without changing
+ // its ID. The caller must verify that the Git registration moved to path.
+-func (d *DB) UpdateProjectWorktreePath(ctx context.Context, previous ProjectWorktree, path string) (*ProjectWorktree, error) {
+-	result, err := d.execContext(ctx, `
+-		UPDATE forge_project_worktrees
+-		SET path = ?, is_stale = 0, updated_at = (datetime('now'))
+-		WHERE id = ? AND project_id = ? AND path = ? AND branch = ?`,
+-		path, previous.ID, previous.ProjectID, previous.Path, previous.Branch)
+-	if isUniqueConstraintErr(err, "forge_project_worktrees.path") {
+-		return nil, ErrWorktreePathTaken
++func (d *DB) UpdateProjectWorktreePath(ctx context.Context, previous ProjectWorktree, path, branch string) (*ProjectWorktree, error) {
++	err := d.Tx(ctx, func(tx *sql.Tx) error {
++		// Only discovery can create this kind of placeholder. Keep a conflicting
++		// destination if anyone has given it settings, issues or a session.
++		_, err := tx.ExecContext(ctx, `
++            DELETE FROM forge_project_worktrees
++            WHERE path = ? AND project_id = ? AND registration = 'discovered'
++              AND is_hidden = 0 AND session_backend = '' AND linked_issue_numbers = '[]'
++              AND NOT EXISTS (SELECT 1 FROM forge_project_worktree_runtime_sessions s
++                              WHERE s.worktree_id = forge_project_worktrees.id)`, path, previous.ProjectID)
++		if err != nil {
++			return err
++		}
++		result, err := tx.ExecContext(ctx, `
++            UPDATE forge_project_worktrees
++            SET path = ?, branch = ?, is_stale = 0, registration = 'marked', updated_at = (datetime('now'))
++            WHERE id = ? AND project_id = ? AND path = ? AND branch = ?`,
++			path, branch, previous.ID, previous.ProjectID, previous.Path, previous.Branch)
++		if isUniqueConstraintErr(err, "forge_project_worktrees.path") {
++			return ErrWorktreePathTaken
++		}
++		if err != nil {
++			return fmt.Errorf("update project worktree path: %w", err)
++		}
++		n, err := result.RowsAffected()
++		if err != nil {
++			return err
++		}
++		if n != 1 {
++			return ErrWorktreePathTaken
++		}
++		return nil
++	})
++	if err != nil {
++		return nil, err
+ 	}
++	return d.GetProjectWorktreeByID(ctx, previous.ID)
++}
++
++// MarkProjectWorktree records that callers must verify the Git admin marker on
++// future uses of this path. It is set only after the marker exists on disk.
++func (d *DB) MarkProjectWorktree(ctx context.Context, row *ProjectWorktree) error {
++	result, err := d.execContext(ctx, `UPDATE forge_project_worktrees SET registration = 'marked'
++        WHERE id = ? AND project_id = ? AND path = ?`, row.ID, row.ProjectID, row.Path)
+ 	if err != nil {
+-		return nil, fmt.Errorf("update project worktree path: %w", err)
++		return err
+ 	}
+ 	n, err := result.RowsAffected()
+ 	if err != nil {
+-		return nil, err
++		return err
+ 	}
+-	if n == 0 {
+-		return nil, ErrWorktreePathTaken
++	if n != 1 {
++		return ErrWorktreePathTaken
+ 	}
+-	return d.GetProjectWorktreeByID(ctx, previous.ID)
++	row.Registration = "marked"
++	return nil
+ }
+diff --git a/internal/server/workspaceapi/project_worktree_registration.go b/internal/server/workspaceapi/project_worktree_registration.go
+index 9fe60e8..2226e33 100644
+--- a/internal/server/workspaceapi/project_worktree_registration.go
++++ b/internal/server/workspaceapi/project_worktree_registration.go
+@@ -3,8 +3,6 @@ package workspaceapi
+ import (
+ 	"context"
+ 	"errors"
+-	"log/slog"
+-	"os"
+ 
+ 	"go.kenn.io/forge/internal/db"
+ 	"go.kenn.io/kwt/worktree"
+@@ -13,16 +11,22 @@ import (
+ // registerWorktreeAtPath uses a marker in the linked worktree's Git admin
+ // directory to keep a moved checkout attached to its Forge ID. A new
+ // checkout of the same branch has a new admin directory and no marker.
+-func (s *Handler) registerWorktreeAtPath(ctx context.Context, in db.CreateProjectWorktreeInput) (*db.ProjectWorktree, error) {
++func (s *Handler) registerWorktreeAtPath(ctx context.Context, in db.CreateProjectWorktreeInput, confirmLegacyID string) (*db.ProjectWorktree, error) {
+ 	project, err := s.db.GetProjectByID(ctx, in.ProjectID)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+ 	if s.repositoryWorktrees == nil {
++		if confirmLegacyID != "" {
++			return nil, db.ErrWorktreePathTaken
++		}
+ 		return s.db.CreateProjectWorktree(ctx, in)
+ 	}
+ 	repo, err := s.openProjectWorktrees(ctx, project.LocalPath)
+ 	if err != nil {
++		if confirmLegacyID != "" {
++			return nil, db.ErrWorktreePathTaken
++		}
+ 		return s.db.CreateProjectWorktree(ctx, in)
+ 	}
+ 
+@@ -30,6 +34,9 @@ func (s *Handler) registerWorktreeAtPath(ctx context.Context, in db.CreateProjec
+ 	err = repo.WithLock(ctx, func(scope *worktree.Scope) error {
+ 		registration, probeErr := scope.InspectRegistration(ctx, in.Path)
+ 		if probeErr != nil || !registration.Live {
++			if confirmLegacyID != "" {
++				return db.ErrWorktreePathTaken
++			}
+ 			row, err = s.db.CreateProjectWorktree(ctx, in)
+ 			return err
+ 		}
+@@ -40,11 +47,7 @@ func (s *Handler) registerWorktreeAtPath(ctx context.Context, in db.CreateProjec
+ 		var moved *db.ProjectWorktree
+ 		for i := range rows {
+ 			candidate := &rows[i]
+-			if candidate.Path == in.Path || candidate.Branch != in.Branch {
+-				continue
+-			}
+-			_, statErr := os.Lstat(candidate.Path)
+-			if !errors.Is(statErr, os.ErrNotExist) {
++			if candidate.Path == in.Path {
+ 				continue
+ 			}
+ 			marker := projectWorktreeIdentity(candidate.ID)
+@@ -58,31 +61,65 @@ func (s *Handler) registerWorktreeAtPath(ctx context.Context, in db.CreateProjec
+ 			if value != marker.Value {
+ 				continue
+ 			}
+-			if moved != nil {
++			original, err := repo.ObserveRegistration(ctx, candidate.Path, marker.FileName)
++			if err != nil {
++				return err
++			}
++			if moved != nil || (original.Live && original.Identity == marker.Value) {
+ 				return db.ErrWorktreePathTaken
+ 			}
+ 			moved = candidate
+ 		}
+ 		if moved != nil {
+-			row, err = s.db.UpdateProjectWorktreePath(ctx, *moved, in.Path)
++			if confirmLegacyID != "" {
++				return db.ErrWorktreePathTaken
++			}
++			row, err = s.db.UpdateProjectWorktreePath(ctx, *moved, in.Path, in.Branch)
+ 			return err
+ 		}
+ 
+-		// A path-only row may describe a checkout that has already been
+-		// replaced. Never give an existing row's identity to an unchecked
+-		// replacement just because it now occupies the old path.
+-		_, lookupErr := s.db.GetProjectWorktreeByPath(ctx, in.Path)
++		existing, lookupErr := s.db.GetProjectWorktreeByPath(ctx, in.Path)
+ 		if lookupErr != nil && !errors.Is(lookupErr, db.ErrProjectNotFound) {
+ 			return lookupErr
+ 		}
++		if confirmLegacyID != "" && (existing == nil || existing.ID != confirmLegacyID || existing.Branch != in.Branch) {
++			return db.ErrWorktreePathTaken
++		}
++		if existing != nil {
++			if existing.ProjectID != in.ProjectID {
++				return db.ErrWorktreePathTaken
++			}
++			marker := projectWorktreeIdentity(existing.ID)
++			value, err := scope.ReadIdentity(ctx, in.Path, marker.FileName)
++			if err != nil && !errors.Is(err, worktree.ErrWorktreeGenerationNotFound) {
++				return err
++			}
++			if value == marker.Value {
++				in.VerifiedID = existing.ID
++			} else {
++				if existing.Registration == "marked" {
++					return db.ErrWorktreePathTaken
++				}
++				// The previous release recorded paths alone. Keep any existing
++				// session until the owner decides which checkout it belongs to.
++				sessions, err := s.db.ListProjectWorktreeTmuxSessions(ctx, existing.ID)
++				if err != nil {
++					return err
++				}
++				if len(sessions) != 0 && (existing.Registration != "legacy" || confirmLegacyID != existing.ID) {
++					return db.ErrWorktreePathTaken
++				}
++				in.VerifiedID = existing.ID
++			}
++		}
+ 		row, err = s.db.CreateProjectWorktree(ctx, in)
+-		if err != nil || lookupErr == nil {
++		if err != nil || row.Registration == "marked" {
+ 			return err
+ 		}
+ 		if _, err := scope.EnsureIdentity(ctx, in.Path, projectWorktreeIdentity(row.ID)); err != nil {
+-			slog.Warn("could not record identity for project worktree moves", "worktree_id", row.ID, "error", err)
++			return err
+ 		}
+-		return nil
++		return s.db.MarkProjectWorktree(ctx, row)
+ 	})
+ 	return row, err
+ }
+diff --git a/internal/server/workspaceapi/projects_handlers.go b/internal/server/workspaceapi/projects_handlers.go
+index 646d7df..8f9605e 100644
+--- a/internal/server/workspaceapi/projects_handlers.go
++++ b/internal/server/workspaceapi/projects_handlers.go
+@@ -93,7 +93,8 @@ type registerWorktreeInput struct {
+ 		// create_on_disk it is optional: when empty the destination
+ 		// derives from base_dir (default "<project>-worktrees") plus
+ 		// the slash-slugged branch.
+-		Path string `json:"path,omitempty"`
++		Path            string `json:"path,omitempty"`
++		ConfirmLegacyID string `json:"confirm_legacy_worktree_id,omitempty" doc:"Confirm that this linked checkout owns an unmarked pre-upgrade worktree ID and its sessions."`
+ 		// CreateOnDisk asks kenn-forge to perform the git work (branch
+ 		// attach/create plus git worktree add) before registering.
+ 		// Without it the route only records a row for a worktree the
+@@ -679,6 +680,9 @@ func (s *Handler) registerWorktree(
+ 	}
+ 
+ 	if input.Body.CreateOnDisk {
++		if input.Body.ConfirmLegacyID != "" {
++			return nil, httpapi.Validation("body.confirm_legacy_worktree_id", "confirmation requires an existing checkout")
++		}
+ 		return s.createWorktreeOnDisk(ctx, input, branch, path)
+ 	}
+ 
+@@ -691,7 +695,7 @@ func (s *Handler) registerWorktree(
+ 		ProjectID: input.ProjectID,
+ 		Branch:    branch,
+ 		Path:      abs,
+-	})
++	}, input.Body.ConfirmLegacyID)
+ 	if err != nil {
+ 		switch {
+ 		case errors.Is(err, db.ErrProjectNotFound):
+@@ -783,11 +787,11 @@ func (s *Handler) registerMaterializedWorktree(
+ 	project *db.Project,
+ 	created worktree.CreateResult,
+ ) (*registerWorktreeOutput, error) {
+-	row, err := s.db.CreateProjectWorktree(ctx, db.CreateProjectWorktreeInput{
++	row, err := s.registerWorktreeAtPath(ctx, db.CreateProjectWorktreeInput{
+ 		ProjectID: project.ID,
+ 		Branch:    created.Branch,
+ 		Path:      created.Path,
+-	})
++	}, "")
+ 	if err != nil {
+ 		err = rollbackProjectCreation(ctx, created, err, managedworktree.RollbackUnchanged)
+ 		if errors.Is(err, db.ErrWorktreePathTaken) {
+@@ -1084,6 +1088,9 @@ func (s *Handler) removeProjectWorktreeOnDisk(ctx context.Context, project *db.P
+ 		Path: row.Path, Force: input.Body.Force, DeleteObservedBranch: input.Body.RemoveBranch,
+ 		ForceObservedBranch: true, Conditions: &worktree.RemovalConditions{Branch: row.Branch},
+ 	}
++	if row.Registration == "marked" {
++		req.Identity, req.Authority = projectWorktreeIdentity(row.ID), worktree.MatchingIdentity
++	}
+ 	if detached {
+ 		req.Conditions.Branch, req.DeleteObservedBranch = "", false
+ 	}
+@@ -1973,7 +1980,8 @@ func (s *Handler) readyRuntimeProjectWorktree(
+ 	if s.runtime == nil {
+ 		return nil, httpapi.ServiceUnavailable("project worktree runtime not configured")
+ 	}
+-	if _, err := s.db.GetProjectByID(ctx, projectID); err != nil {
++	project, err := s.db.GetProjectByID(ctx, projectID)
++	if err != nil {
+ 		if errors.Is(err, db.ErrProjectNotFound) {
+ 			return nil, httpapi.NotFound(httpapi.CodeProjectNotFound, "project not found", nil)
+ 		}
+@@ -2003,6 +2011,38 @@ func (s *Handler) readyRuntimeProjectWorktree(
+ 			httpapi.CodeBadRequest, "worktree path is not a directory: "+worktree.Path, nil,
+ 		)
+ 	}
++	if (worktree.Registration == "discovered" || worktree.Registration == "legacy") && project.LocalPath != worktree.Path {
++		registered, err := s.registerWorktreeAtPath(ctx, db.CreateProjectWorktreeInput{
++			ProjectID: project.ID, Branch: worktree.Branch, Path: worktree.Path,
++		}, "")
++		if errors.Is(err, db.ErrWorktreePathTaken) && worktree.Registration == "legacy" {
++			return nil, httpapi.Conflict(httpapi.CodeConflict, "confirm the pre-upgrade checkout with confirm_legacy_worktree_id before opening its sessions", nil)
++		}
++		if errors.Is(err, db.ErrWorktreePathTaken) || (err == nil && registered.ID != worktree.ID) {
++			return nil, httpapi.Conflict(httpapi.CodeConflict, "the registered checkout has changed", nil)
++		}
++		if err != nil {
++			return nil, httpapi.Internal("register discovered checkout: " + err.Error())
++		}
++		worktree = registered
++	}
++	if worktree.Registration == "marked" {
++		if s.repositoryWorktrees == nil {
++			return nil, httpapi.ServiceUnavailable("worktree identity check unavailable")
++		}
++		repo, err := s.openProjectWorktrees(ctx, project.LocalPath)
++		if err != nil {
++			return nil, httpapi.Internal("open project for identity check: " + err.Error())
++		}
++		marker := projectWorktreeIdentity(worktree.ID)
++		registration, err := repo.ObserveRegistration(ctx, worktree.Path, marker.FileName)
++		if err != nil {
++			return nil, httpapi.Internal("check worktree identity: " + err.Error())
++		}
++		if !registration.Live || registration.Identity != marker.Value {
++			return nil, httpapi.Conflict(httpapi.CodeConflict, "the registered checkout has changed", nil)
++		}
++	}
+ 	return worktree, nil
+ }
+ 
+diff --git a/internal/server/workspaceapi/projects_worktree_test.go b/internal/server/workspaceapi/projects_worktree_test.go
+index 81e19c2..a772230 100644
+--- a/internal/server/workspaceapi/projects_worktree_test.go
++++ b/internal/server/workspaceapi/projects_worktree_test.go
+@@ -21,6 +21,7 @@ import (
+ 	"go.kenn.io/forge/internal/testutil/gitfixture"
+ 	"go.kenn.io/forge/internal/testutil/gitsafe"
+ 	"go.kenn.io/forge/internal/workspace"
++	"go.kenn.io/forge/internal/workspace/localruntime"
+ 	gitcmd "go.kenn.io/kit/git/cmd"
+ 	"go.kenn.io/kwt/worktree"
+ )
+@@ -426,7 +427,7 @@ func TestProjectRemovalTreatsDetachedNamedBranchAsBranch(t *testing.T) {
+ 
+ func TestRegisterMovedProjectWorktreeKeepsSessions(t *testing.T) {
+ 	t.Parallel()
+-	for _, name := range []string{"moved checkout", "recreated checkout", "reused source path"} {
++	for _, name := range []string{"moved checkout", "discovered destination", "occupied source", "recreated checkout", "reused source path"} {
+ 		t.Run(name, func(t *testing.T) {
+ 			t.Parallel()
+ 			h, project, repo := projectLifecycleFixture(t, "")
+@@ -443,8 +444,17 @@ func TestRegisterMovedProjectWorktreeKeepsSessions(t *testing.T) {
+ 			}))
+ 
+ 			switch name {
+-			case "moved checkout":
++			case "moved checkout", "discovered destination", "occupied source":
+ 				gitfixture.Run(t, repo.Dir, "worktree", "move", source, destination)
++				if name == "occupied source" {
++					gitfixture.Run(t, repo.Dir, "worktree", "add", "-b", "other", source)
++				}
++				if name == "discovered destination" {
++					err := h.db.ReconcileProjectInventory(ctx, project.ID, db.ProjectInventory{
++						Worktrees: []db.DiscoveredWorktree{{Branch: "topic", Path: destination}},
++					}, time.Now())
++					require.NoError(t, err)
++				}
+ 			case "recreated checkout":
+ 				gitfixture.Run(t, repo.Dir, "worktree", "remove", source)
+ 				gitfixture.Run(t, repo.Dir, "worktree", "add", destination, "topic")
+@@ -452,13 +462,25 @@ func TestRegisterMovedProjectWorktreeKeepsSessions(t *testing.T) {
+ 				gitfixture.Run(t, repo.Dir, "worktree", "remove", source)
+ 				gitfixture.Run(t, repo.Dir, "worktree", "add", source, "topic")
+ 				_, err := h.registerWorktree(ctx, input)
+-				require.NoError(t, err)
++				problem, ok := errors.AsType[*httpapi.ProblemError](err)
++				require.True(t, ok)
++				require.Equal(t, http.StatusConflict, problem.Status)
++				h.runtime = localruntime.NewManager(localruntime.Options{})
++				_, err = h.readyRuntimeProjectWorktree(ctx, project.ID, original.Body.ID)
++				problem, ok = errors.AsType[*httpapi.ProblemError](err)
++				require.True(t, ok)
++				require.Equal(t, http.StatusConflict, problem.Status)
++				request := &removeWorktreeInput{ProjectID: project.ID, WorktreeID: original.Body.ID}
++				request.Body.RemoveFromDisk = true
++				_, err = h.removeProjectWorktree(ctx, request)
++				require.Error(t, err)
++				require.DirExists(t, source)
+ 				gitfixture.Run(t, repo.Dir, "worktree", "move", source, destination)
+ 			}
+ 			input.Body.Path = destination
+ 			registered, err := h.registerWorktree(ctx, input)
+ 			require.NoError(t, err)
+-			if name != "moved checkout" {
++			if name == "recreated checkout" || name == "reused source path" {
+ 				require.NotEqual(t, original.Body.ID, registered.Body.ID)
+ 				sessions, err := h.db.ListProjectWorktreeTmuxSessions(ctx, registered.Body.ID)
+ 				require.NoError(t, err)

@@ -27,7 +27,11 @@ def main():
                         help="Print a JSON object identifying the new annex fixture")
     parser.add_argument("--git", default="git", help="Git executable used for lifecycle commands")
     parser.add_argument("--patched", action="store_true", help="Expect successful move and clean removal")
+    parser.add_argument("--repair", action="store_true",
+                        help="Also test recovery with the local Git repair patch")
     args = parser.parse_args()
+    if args.repair and not args.patched:
+        parser.error("--repair requires --patched")
     args.output.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix="kenn-annex-", dir=args.output.resolve()))
     env = {
@@ -85,6 +89,19 @@ def main():
     head = git(linked, "rev-parse", "HEAD").stdout.strip()
     observations = {}
     if args.patched:
+        if args.repair:
+            # Recreate the on-disk state after rename(), before Git rewrites .git.
+            interrupted = destination.parent / "interrupted"
+            linked.rename(interrupted)
+            if (interrupted / ".git").exists():
+                raise RuntimeError("The interrupted relative symlink still resolves")
+            git(primary, "worktree", "repair", "--relative-paths", str(interrupted), custom=True)
+            verify_checkout(interrupted)
+            if git(interrupted, "rev-parse", "HEAD").stdout.strip() != head:
+                raise RuntimeError("Repair changed the linked branch tip")
+            git(primary, "worktree", "move", "--relative-paths", "--",
+                str(interrupted), str(linked), custom=True)
+            observations["interrupted_move_repair"] = "symlink, branch and payload restored"
         git(primary, "worktree", "move", "--", str(linked), str(destination), custom=True)
         if linked.exists():
             raise RuntimeError("Source still exists after move")
@@ -116,12 +133,19 @@ def main():
 
     if (primary / "payload.bin").read_bytes() != payload or git(primary, "rev-parse", "refs/heads/linked").stdout.strip() != head:
         raise RuntimeError("Shared payload or linked branch changed")
-    superproject = root / "superproject"
+    superproject = primary if args.repair else root / "superproject"
     child = superproject / "child"
     submodule_worktree = root / "submodule-worktree"
-    invoke(["datalad", "create", "--no-annex", str(superproject)], env)
+    if not args.repair:
+        invoke(["datalad", "create", "--no-annex", str(superproject)], env)
     invoke(["datalad", "create", "--no-annex", "-d", str(superproject), str(child)], env)
+    child_payload = b"Reproducible child dataset.\n"
+    (child / "measurement.txt").write_bytes(child_payload)
+    invoke(["datalad", "save", "-r", "-d", str(superproject), "-m", "Record the child measurement"], env)
     git(superproject, "worktree", "add", "-b", "submodule-control", str(submodule_worktree))
+    if args.repair:
+        git(submodule_worktree, "annex", "info")
+        verify_checkout(submodule_worktree)
     git(
         submodule_worktree,
         "-c", "protocol.file.allow=always",
@@ -135,6 +159,27 @@ def main():
     git(superproject, "worktree", "move", "--", str(submodule_worktree), str(root / "submodule-moved"), custom=True, expect=error)
     git(superproject, "worktree", "remove", "--", str(submodule_worktree), custom=True, expect=error)
     observations["populated_submodule"] = "move and removal refused"
+    # Start an independent branch at the source's saved commit. Leave local edits
+    # and initialized submodule repositories at the source intact.
+    (linked_child / "unsaved.txt").write_text("Only in the source checkout\n", encoding="utf-8")
+    second = root / "second checkout"
+    source_commit = git(submodule_worktree, "rev-parse", "HEAD").stdout.strip()
+    git(superproject, "worktree", "add", "-b", "second-checkout", str(second), source_commit, custom=True)
+    if args.repair:
+        git(second, "annex", "info")
+        verify_checkout(second)
+        observations["annex_with_subdataset"] = "both linked datasets can read the shared annex payload"
+    git(second, "-c", "protocol.file.allow=always", "-c", f"submodule.child.url={child}",
+        "submodule", "update", "--init", "--recursive")
+    pinned_child = git(second, "rev-parse", "HEAD:child").stdout.strip()
+    if (git(second / "child", "rev-parse", "HEAD").stdout.strip() != pinned_child
+            or (second / "child" / "measurement.txt").read_bytes() != child_payload
+            or (second / "child" / "unsaved.txt").exists()
+            or (linked_child / "unsaved.txt").read_text() != "Only in the source checkout\n"
+            or git(second, "status", "--porcelain", "--ignore-submodules=none").stdout):
+        raise RuntimeError("Second checkout failed to reproduce the saved subdataset independently")
+    invoke(["datalad", "status", "-r", "-d", str(second)], env)
+    observations["second_checkout_with_subdataset"] = "saved child reproduced, source edits retained"
 
     report = {
         "datalad": invoke(["datalad", "--version"], env).stdout.strip(),

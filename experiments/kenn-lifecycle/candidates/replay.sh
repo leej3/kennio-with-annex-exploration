@@ -8,8 +8,8 @@ if [ ! -f "$here/replay.sh" ]; then
     exit 2
 fi
 case "${1:-}" in
-    git|kwt|forge|forge-annex|ghosthub) target=$1 ;;
-    *) echo "Usage: sh replay.sh git|kwt|forge|forge-annex|ghosthub" >&2; exit 2 ;;
+    git|kwt|forge|forge-annex|ghosthub|personal-lifecycle) target=$1 ;;
+    *) echo "Usage: sh replay.sh git|kwt|forge|forge-annex|ghosthub|personal-lifecycle" >&2; exit 2 ;;
 esac
 if [ "$(uname -s)" = Darwin ] && [ -n "${DEVELOPER_DIR:-}" ]; then
     SDKROOT=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
@@ -34,6 +34,9 @@ source_at() {
 
 prepare_git() {
     source_at git
+    if [ "$target" = personal-lifecycle ]; then
+        git -C "$run/git" apply "$here/git-annex-worktree-repair.patch"
+    fi
     make -C "$run/git" -j "${JOBS:-4}" all NO_RUST=YesPlease NO_GETTEXT=YesPlease
     printf 'Candidate Git wrapper: %s\n' "$run/git/bin-wrappers/git"
 }
@@ -43,12 +46,22 @@ annex_executable() {
 }
 
 case "$target" in
-    git)
+    git|personal-lifecycle)
         prepare_git
-        cd "$run/git/t"
-        ./t2403-worktree-move.sh
-        ./t2405-worktree-submodule.sh
-        ./t2406-worktree-repair.sh
+        (
+            cd "$run/git/t"
+            ./t2403-worktree-move.sh
+            ./t2405-worktree-submodule.sh
+            ./t2406-worktree-repair.sh
+        )
+        if [ "$target" = personal-lifecycle ]; then
+            source_at kwt
+            git -C "$run/kwt" apply "$here/kwt-annex-removal-preflight.patch"
+            (cd "$run/kwt" && PATH="$run/git/bin-wrappers:$PATH" \
+                go test ./worktree ./internal/git ./internal/lifecycle)
+            pixi run --locked python experiments/kenn-lifecycle/reproduce.py \
+                --git "$run/git/bin-wrappers/git" --patched --repair
+        fi
         ;;
     kwt)
         source_at kwt

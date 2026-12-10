@@ -83,21 +83,44 @@ For each Git patch, apply its `t/t2403-worktree-move.sh` hunk over the preceding
 For Ghosthub, keep the compiled candidate Swift tests and rerun just `PinnedKwtContractTests/annexProjectInventory` with `swift test --skip-build --filter`.
 Set `GHOSTHUB_RUN_PINNED_KWT_CONTRACT_TESTS=1`, point `GHOSTHUB_TEST_GIT_ANNEX` to the Pixi executable, and point `GHOSTHUB_KWT_CONTRACT_BINARY` to the verified release helper from the [release probe](../README.md#ghosthub-release-on-macos).
 
+## Personal Git and kwt deployment
+
+The deployment adds two local patches to the fork commits in the table above.
+Run the Git suites, kwt packages and private DataLad fixture together from the research repository root.
+
+~~~sh
+sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
+~~~
+
+- Git renames a worktree, updates its `.git` symlink, then writes the backlink in the main repository.
+  If the move stops between those steps, run the deployed Git from the main checkout with `git worktree repair /path/to/moved-checkout`.
+  The patch recognizes both interrupted states, preserves the symlink and replaces the backlink atomically.
+  It requires the old checkout path to be vacant and the symlink to match this repository's registration.
+  Native tests cover retry, a live copy, an unrelated dangling link and a replacement checkout with its own valid `.git` file at the old path.
+  [Git patch and tests](git-annex-worktree-repair.patch)
+- When kwt removes a checkout with a session, it checks the checkout before stopping the session.
+  The patch includes ignored files in that check for a directory-symlink worktree.
+  It also recognizes submodule repositories retained after `git submodule deinit`.
+  Without the patch, both regressions reach session termination before Git refuses removal.
+  With the patch, kwt refuses both requests before suspending the session.
+  [kwt patch and tests](kwt-annex-removal-preflight.patch)
+- Git still refuses an in-place worktree move or ordinary removal when submodules are populated.
+  For a new workspace, start a new branch at the saved superproject commit and initialize its submodules there.
+  The fixture verifies the saved child commit and its file contents, reads the shared annex payload from both linked checkouts, and checks that an unsaved child file stays at the source.
+  Each checkout has its own branch and worktree registration.
+  [Fixture and commands](../reproduce.py), [recorded result](../results/personal-lifecycle.json)
+
 ## Open cases for reviewers
 
-- **Git recovery after interruption.** Git renames the checkout and updates the two links in separate steps.
-  The release experiment simulated an interruption after the rename and found that repair refused the dangling relative link.
-  Moving the checkout back restored access while its original backlink remained intact.
-  The existing repair tests do not exercise that interruption.
-- **Forge reuse of the old path.** The candidate avoids writing the old row's marker into a replacement checkout.
-  The same-path adoption code can still return the original ID and its stored session association while the replacement occupies that path.
-  The [reproduction patch](forge-source-path-reuse.reproduction.patch) checks this state before the existing regression moves the replacement away.
-  The added assertion failed because the replacement inherited the stored association.
-  Apply it in the disposable Forge source and run `go test ./internal/server/workspaceapi -run '^TestRegisterMovedProjectWorktreeKeepsSessions$/^reused_source_path$'`.
-- **Forge browser behavior with the candidate.** The [release Playwright test](../README.md#forge-release-in-playwright) observes a live tmux pane.
-  The candidate test checks the stored association.
-  A browser reload and live runtime access at the new path still need an end-to-end run on the candidate.
-  Legacy rows without markers and destinations claimed by background discovery also need a reviewed reconciliation policy.
-- **Ghosthub UI and lifecycle.** The native contract checks Swift inventory.
-  The released app's sidebar was inspected manually.
-  A native UI regression and moving or removing a real annex through the GUI remain open.
+- **Forge registration and sessions.** The pinned Forge submodule still reproduces the [old-path adoption bug](forge-source-path-reuse.reproduction.patch).
+  The [personal Forge overlay](forge-registration.patch) records which linked checkouts have a Git identity marker.
+  It checks that marker during registration, runtime access and on-disk removal.
+  A replacement at the same path receives a conflict until the owner moves or unregisters the original record.
+  Registering the moved checkout can reclaim a destination row created by discovery if nobody assigned it settings, issues or sessions.
+  Accessing a linked checkout with an unmarked release session requires the owner to verify the checkout and confirm its original worktree ID during registration.
+  The session stays alive during confirmation.
+  The [personal browser replay](../README.md#personal-forge-build-in-playwright) checks the running pane after re-registration and browser reload.
+- **Ghosthub UI and lifecycle.** The [personal application replay](../README.md#personal-ghosthub-on-macos) moves a private DataLad checkout with the scoped Git, then opens or removes it through the installed application's sidebar.
+  The [native overlay](../ghosthub/native-session-removal.patch) tests the session-aware local removal command and its preflight.
+  A person drives the native confirmation sheets on replay.
+  Remote workspace and session removal have not been exercised.

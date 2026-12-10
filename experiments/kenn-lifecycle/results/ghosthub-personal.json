@@ -1,0 +1,37 @@
+{
+  "macos_version": "27.0.1",
+  "architecture": "arm64",
+  "release_resources": "0.15.0",
+  "ghosthub_revision": "a617f5eb7a8630ea96da79cd17bba6a3a25ea89e",
+  "kwt_revision": "cc178d9a1517127648829f81f8e4639b91130bb6",
+  "tmux": "3.8",
+  "fixture_locale": "LC_ALL=C",
+  "helper": {
+    "inventory_after_move": "passed",
+    "generation_after_move": "preserved",
+    "dirty_removal": "refused",
+    "ignored_removal": "refused",
+    "clean_removal": "passed",
+    "annex_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
+    "linked_branch": "preserved",
+    "populated_subdataset_removal": "refused and subdataset HEAD preserved"
+  },
+  "native_clean": {
+    "native_ui_clean_removal": "passed",
+    "linked_branch": "preserved",
+    "annex_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd"
+  },
+  "native_live": {
+    "native_ui_open": "passed",
+    "pane_cwd": "moved checkout",
+    "native_ui_live_removal": "refused",
+    "tmux_session": "preserved",
+    "ignored_file": "preserved",
+    "private_socket_and_inventory": "verified"
+  },
+  "native_observations": [
+    "The linked sidebar row opened a terminal window after the Git worktree move.",
+    "Remove Worktree with the terminal running asked for the session to be stopped.",
+    "The clean removal confirmation named the moved path and the linked row disappeared."
+  ]
+}
