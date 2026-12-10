@@ -92,11 +92,14 @@ def attach_storage(name):
 
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument("--binary", type=Path, required=True)
+p.add_argument("--startup-timeout", type=int, default=120, help="seconds to wait for health and macOS removable-volume approval")
 p.add_argument("--storage", type=Path, required=True, help="external parent for clones and worktrees")
 p.add_argument("--label", default="com.kenn.pilot.forge-mac")
 p.add_argument("--retire-label", default="com.kenn.personal.forge-annex")
 p.add_argument("--port", type=int, default=8092)
 args = p.parse_args()
+if args.startup_timeout <= 0:
+    p.error("--startup-timeout must be positive")
 os.umask(0o077)
 home = Path.home()
 domain = f"gui/{os.getuid()}"
@@ -159,7 +162,8 @@ try:
     (backup / "new.plist").write_bytes(plistlib.dumps(job))
     atomic_copy(backup / "new.plist", plist)
     bootstrap(plist)
-    for _ in range(240):
+    deadline = time.monotonic() + args.startup_timeout
+    while time.monotonic() < deadline:
         try:
             with urlopen(f"http://127.0.0.1:{args.port}/healthz", timeout=1) as response:
                 if json.load(response).get("version") == version:

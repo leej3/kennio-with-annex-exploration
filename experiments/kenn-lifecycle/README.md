@@ -156,16 +156,27 @@ The dataset check also verifies the following behavior.
 - The resident parent file opens before the user runs an annex command in the new checkout.
   The subdataset stays uninstalled until an explicit `datalad get -s origin child/payload.bin` retrieves its private source copy.
   [kwt creation patch](candidates/kwt-annex-create.patch)
-- An ordinary workspace deletion preserves an ignored measurement, an installed subdataset and the running shell.
-  The test removes its own disposable workspace and project afterward.
-  [Forge removal patch](candidates/forge-workspace-removal.patch)
+- Ordinary **Delete** removes the Forge workspace, its Forge-created branch, its sessions and its clean installed children.
+  The source project and its installed subdataset stay usable.
+  A clean, unpushed commit on the workspace branch can lose its last branch reference.
+  Save wanted workspace commits to another branch or remote before deleting.
+  [Workspace removal overlay and tests](candidates/forge-managed-workspace-delete.patch)
+- An ignored measurement, an untracked child file, unique child history, an unlogged annex object or a key with no verified recovery copy makes ordinary Delete return HTTP 409.
+  The files and the running shell remain available.
+  **Force Delete** explicitly discards workspace-local changes and content.
+  Both actions refuse to remove a child Git directory that also supports a separate linked checkout.
+  [Browser checks](forge-create.spec.mjs)
 - An enrolled spoke accepts a local project with a GitHub origin that its hub does not track.
   The spoke still reports unrelated hub lookup errors.
   [Forge registration patch for untracked origins](candidates/forge-untracked-project.patch)
 
 The native provider test uses a synthetic issue, a loopback Git server and Forge's managed bare-clone path.
 The checkout initially has the Git pointer.
-Its payload becomes readable after the test initializes a private annex and retrieves the key from a separate source that holds the bytes.
+When the Git remote advertises its git-annex metadata branch, Forge initializes the managed clone privately.
+Its payload becomes readable after retrieval from a separate content source.
+In a local project, an unlocked resident measurement opens as editable bytes and ordinary `git add` stages an annex pointer.
+Opening an older marked workspace also materializes newly available bytes.
+Background runtime polls leave the checkout alone.
 The fix keeps the bare setting in the main clone’s own Git configuration.
 Each linked checkout works as a working tree, including ones added later with plain Git.
 Repeating the migration on an older managed clone preserved its existing checkout and unsaved file.
@@ -174,4 +185,25 @@ A different repository occupying a stale worktree path kept its own configuratio
 
 To check the enrolled Mac service, set `KENN_FORGE_HOME` to its state directory and `KENN_FORGE_TEST_ORIGIN` to its configured public HTTPS origin, then run `npx --no-install playwright test forge-create`.
 The test uses its own new projects on the live service.
-[Browser check](forge-create.spec.mjs) · [Deployment observation](results/forge-fleet-workspaces.json)
+[Browser check](forge-create.spec.mjs) · [Enrolled .9 observation](results/forge-workspace-delete.json) · [Earlier .8 comparison](results/forge-fleet-workspaces.json)
+
+### How Forge verifies a child can be recovered
+
+Forge compares child commits and reflogs with live refs on independently configured Git remotes.
+A local source can confirm an older commit directly.
+With HTTP(S) or SSH the child must already know an advertised tip that contains that commit.
+The replay exercises local sources and loopback HTTP.
+An unavailable remote provides no evidence, and the name `origin` has no special role.
+
+The Git history and annex bytes may live on different siblings.
+Forge asks git-annex to verify the resident keys in batches and checks physical local backing paths before deletion.
+This release accepts ordinary local, HTTP(S) and SSH Git remotes, plus verified, enabled, unencrypted, unchunked directory special remotes.
+It also compares the child’s physical object storage with the keys in annex metadata.
+A missing copy, unrecognized special-remote type, offline-only backup or leftover deinitialized module repository keeps ordinary Delete from proceeding.
+The whole request has a two-minute deadline.
+[git-annex key inventory](https://git-annex.branchable.com/git-annex-findkeys/) · [git-annex remote presence check](https://git-annex.branchable.com/git-annex-checkpresentkey/)
+
+Enabling a new special remote can create a child `git-annex` commit that changes `remote.log`.
+The test preserves that commit on the history source before deleting the child and verifies that the key exists only on the directory sibling.
+Forge does not certify a new remote during deletion.
+The fixture verifies its own disposable directory explicitly with git-annex.

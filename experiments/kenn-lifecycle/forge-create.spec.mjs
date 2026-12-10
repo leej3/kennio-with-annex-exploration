@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
 // Bind the owner cookie to the deployed daemon's configured public origin.
@@ -10,7 +10,7 @@ function runLocalConfig(home) {
 
 test("New workspace opens a saved local dataset and a plain Git control", async ({ page }, testInfo) => {
   test.skip(!process.env.KENN_FORGE_TEST_ORIGIN, "Select the local Forge deployment for this integration test.");
-  test.setTimeout(150_000);
+  test.setTimeout(200_000);
   const origin = new URL(process.env.KENN_FORGE_TEST_ORIGIN).origin;
   const local = new URL(origin).hostname === "127.0.0.1";
   if (!local) {
@@ -51,10 +51,22 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
     return repo;
   }
   const child = makeRepo("child-source", true);
+  const backup = join(root, "data-backup");
+  mkdirSync(backup);
+  git(child, "annex", "initremote", "data-backup", "type=directory", "directory=" + backup, "encryption=none");
   const parent = makeRepo("dataset", true);
+  git(parent, "annex", "unlock", "--", "payload.bin");
+  git(parent, "add", "payload.bin");
+  git(parent, "commit", "-qm", "Save unlocked measurement");
   run(parent, "datalad", "clone", "-d", ".", child, "child");
   expect(git(join(parent, "child"), "config", "--local", "--get", "annex.private")).toBe("true");
   const plain = makeRepo("plain", false);
+  const plainChild = makeRepo("plain-child", false);
+  const grandchild = makeRepo("plain-grandchild", false);
+  git(plainChild, "-c", "protocol.file.allow=always", "submodule", "add", grandchild, "deep");
+  git(plainChild, "commit", "-qm", "Record grandchild");
+  git(plain, "-c", "protocol.file.allow=always", "submodule", "add", plainChild, "child");
+  git(plain, "commit", "-qm", "Record plain child");
   const observations = [];
   for (const repo of [parent, plain]) {
     const name = basename(root) + " " + basename(repo);
@@ -63,6 +75,7 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
     const project = (await registration.json()).id;
     let id;
     let checkout;
+    let restoreContent;
     try {
       await page.goto(origin + "/workspaces");
       await page.getByRole("button", { name: "New workspace", exact: true }).click();
@@ -86,6 +99,15 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
       // Read the bytes before the test runs an annex or DataLad command in this checkout.
       expect(readFileSync(join(checkout, "payload.bin"), "utf8")).toBe(basename(repo) + "\n");
       expect(lstatSync(join(checkout, ".git")).isSymbolicLink()).toBe(repo === parent);
+      if (repo === parent) {
+        // Model the unlocked placeholder left by an older non-isolated checkout.
+        const pointer = git(checkout, "show", ":payload.bin");
+        expect(pointer).toMatch(/^\/annex\/objects\//);
+        writeFileSync(join(checkout, "payload.bin"), pointer + "\n");
+        const opened = await api.get(apiURL("/workspaces/" + id + "/runtime?viewing=true"));
+        expect(opened.ok(), await opened.text()).toBe(true);
+        expect(readFileSync(join(checkout, "payload.bin"), "utf8")).toBe("dataset\n");
+      }
       await page.goto(origin + "/terminal/" + id);
       const runtime = async () => (await api.get(apiURL("/workspaces/" + id + "/runtime"))).json();
       const sessions = (await runtime()).sessions;
@@ -107,6 +129,13 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
         return "";
       }, { timeout: 12_000, intervals: [1000] }).toBe(realpathSync(checkout));
       if (repo === parent) {
+        expect(lstatSync(join(checkout, "payload.bin")).isFile()).toBe(true);
+        writeFileSync(join(checkout, "payload.bin"), "edited local measurement\n");
+        git(checkout, "add", "payload.bin");
+        expect(git(checkout, "show", ":payload.bin")).toMatch(/^\/annex\/objects\//);
+        git(checkout, "commit", "-qm", "Save edited measurement");
+        expect(git(checkout, "status", "--porcelain")).toBe("");
+        expect(readFileSync(join(parent, "payload.bin"), "utf8")).toBe("dataset\n");
         const runningSessions = async () => (await runtime()).sessions
           .filter(s => s.status === "running").map(s => s.key).sort();
         const before = await runningSessions();
@@ -126,19 +155,98 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
         expect(existsSync(join(checkout, "child", ".git"))).toBe(false);
         run(checkout, "datalad", "get", "-s", "origin", "child/payload.bin");
         expect(git(join(checkout, "child"), "config", "--local", "--get", "annex.private")).toBe("true");
+        const installed = join(checkout, "child");
+        expect(readFileSync(join(installed, "payload.bin"), "utf8")).toBe("child-source\n");
+        writeFileSync(join(installed, "unsaved.txt"), "observation");
         await expectRefusal();
-        expect(readFileSync(join(checkout, "child", "payload.bin"), "utf8")).toBe("child-source\n");
+        expect(readFileSync(join(installed, "unsaved.txt"), "utf8")).toBe("observation");
+        unlinkSync(join(installed, "unsaved.txt"));
+        const orphanKey = "SHA256E-s0--e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855.unreferenced";
+        const orphan = join(git(installed, "rev-parse", "--absolute-git-dir"), "annex", "objects",
+          git(installed, "annex", "examinekey", "--format=${hashdirmixed}${key}/${key}", orphanKey));
+        mkdirSync(dirname(orphan), { recursive: true });
+        writeFileSync(orphan, "");
+        expect(git(installed, "annex", "findkeys")).not.toContain(orphanKey);
+        await expectRefusal();
+        expect(existsSync(orphan)).toBe(true);
+        unlinkSync(orphan);
+        const sourceURL = git(installed, "remote", "get-url", "origin");
+        git(installed, "remote", "set-url", "origin", join(root, "unavailable"));
+        await expectRefusal();
+        git(installed, "remote", "set-url", "origin", installed);
+        await expectRefusal();
+        git(installed, "remote", "set-url", "origin", sourceURL);
+        const key = git(child, "annex", "lookupkey", "--", "payload.bin");
+        const sourceObject = join(child, git(child, "annex", "contentlocation", key));
+        const containing = resolve(sourceObject, "..");
+        const aside = containing + ".offline";
+        renameSync(containing, aside);
+        try {
+          await expectRefusal();
+          expect(readFileSync(join(installed, "payload.bin"), "utf8")).toBe("child-source\n");
+        } finally { renameSync(aside, containing); }
+        git(child, "annex", "copy", "--to", "data-backup", "--", "payload.bin");
+        git(installed, "annex", "enableremote", "data-backup", "directory=" + backup);
+        const challenge = git(installed, "annex", "verifyremote", "data-backup");
+        const safe = /verifyremote data-backup --safe (\d+)/.exec(challenge);
+        if (safe) git(installed, "annex", "verifyremote", "data-backup", "--safe", safe[1]);
+        expect(git(installed, "config", "--path", "--get", "remote.data-backup.annex-directory")).toBe(backup);
+        // Enabling a special remote writes git-annex metadata. Give the history
+        // source a durable ref for that new commit before asking to delete.
+        git(child, "fetch", installed, "refs/heads/git-annex:refs/heads/saved-child-annex");
+        renameSync(containing, aside);
+        restoreContent = () => renameSync(aside, containing);
+      } else {
+        git(checkout, "-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive", "--", "child");
+        const installed = join(checkout, "child");
+        expect(readFileSync(join(installed, "deep", "payload.bin"), "utf8")).toBe("plain-grandchild\n");
+        const unique = git(installed, "commit-tree", "-m", "Only in child", "-p", "HEAD", "HEAD^{tree}");
+        git(installed, "update-ref", "refs/heads/unpublished", unique);
+        const before = (await runtime()).sessions.filter(s => s.status === "running").map(s => s.key).sort();
+        const refused = await api.delete(apiURL("/workspaces/" + id));
+        expect(refused.status(), await refused.text()).toBe(409);
+        expect((await runtime()).sessions.filter(s => s.status === "running").map(s => s.key).sort()).toEqual(before);
+        expect(git(installed, "rev-parse", "refs/heads/unpublished")).toBe(unique);
+        git(plainChild, "fetch", installed, "refs/heads/unpublished:refs/heads/saved-fixture");
+        git(installed, "remote", "rename", "origin", "history-backup");
       }
-      observations.push({ source: basename(repo), resident_bytes_before_first_annex_command: true,
-        browser_terminal_cwd_matches_checkout: true, ...(repo === parent ? { child_initially_uninstalled: true, explicit_private_child_get: true, normal_delete_preserved_ignored_file: true, normal_delete_preserved_child_and_sessions: true } : {}) });
+      const workspaceBranch = git(checkout, "branch", "--show-current");
+      const workspaceTip = git(checkout, "rev-parse", "HEAD");
+      const deleted = await api.delete(apiURL("/workspaces/" + id));
+      expect(deleted.status(), await deleted.text()).toBe(204);
+      expect(existsSync(checkout)).toBe(false);
+      expect((await api.get(apiURL("/workspaces/" + id))).status()).toBe(404);
+      id = undefined;
+      expect(git(repo, "for-each-ref", "--format=%(refname)", "refs/heads/" + workspaceBranch)).toBe("");
+      if (repo === parent) {
+        expect(git(repo, "branch", "--contains", workspaceTip)).toBe("");
+        restoreContent();
+        restoreContent = undefined;
+      }
+      expect(readFileSync(join(repo, "payload.bin"), "utf8")).toBe(basename(repo) + "\n");
+      expect(readFileSync(join(repo === parent ? child : plainChild, "payload.bin"), "utf8")).toBe(repo === parent ? "child-source\n" : "plain-child\n");
+      // The second workspace proves explicit Force discards a dirty child
+      // while preserving the project's original checkout and the child source.
+      const second = await api.post(apiURL("/projects/" + project + "/workspaces"), { data: { branch: "force-workspace" } });
+      expect(second.status(), await second.text()).toBe(202);
+      id = (await second.json()).id;
+      await expect.poll(async () => (await record()).status, { timeout: 20_000 }).toBe("ready");
+      checkout = (await record()).worktree_path;
+      if (repo === parent) run(checkout, "datalad", "get", "-s", "origin", "child/payload.bin");
+      else git(checkout, "-c", "protocol.file.allow=always", "submodule", "update", "--init");
+      writeFileSync(join(checkout, "child", "discard-this-measurement"), "synthetic draft");
+      const forced = await api.delete(apiURL("/workspaces/" + id + "?force=true"));
+      expect(forced.status(), await forced.text()).toBe(204);
+      expect(existsSync(checkout)).toBe(false);
+      id = undefined;
+      expect(readFileSync(join(repo, "payload.bin"), "utf8")).toBe(basename(repo) + "\n");
+      observations.push({ workspace_branch_removed: true, explicit_force_removed_dirty_child: true, normal_delete_removed_workspace_and_installed_child: true, original_sources_intact: true, source: basename(repo), resident_bytes_before_first_annex_command: true,
+        browser_terminal_cwd_matches_checkout: true, ...(repo === parent ? { child_initially_uninstalled: true, explicit_private_child_get: true, normal_delete_preserved_ignored_file: true, refusals_preserved_child_and_sessions: true, ordinary_edit_staged_annex_pointer: true, explicit_open_materialized_older_unlocked_pointer: true, separate_directory_content_sibling_verified: true, clean_unpushed_parent_tip_no_remaining_branch: true, unlogged_physical_annex_object_preserved: true, sole_annex_copy_refused: true, unreachable_origin_refused: true } : {}) });
     } finally {
+      restoreContent?.();
       if (id) {
-        // All IDs and inputs were created by this exact run. Drop the redundant
-        // fixture copy before explicitly removing a populated private annex.
-        if (repo === parent && checkout && existsSync(join(checkout, "child/payload.bin"))) {
-          git(join(checkout, "child"), "annex", "drop", "--force", "--", "payload.bin");
-        }
-        const deleted = await api.delete(apiURL("/workspaces/" + id + (repo === parent ? "?force=true" : "")));
+        // IDs are allocated by this test, including on the live deployment.
+        const deleted = await api.delete(apiURL("/workspaces/" + id + "?force=true"));
         expect(deleted.status(), await deleted.text()).toBe(204);
       }
       const removed = await api.delete(apiURL("/projects/" + project));

@@ -104,7 +104,7 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
   [Git patch and tests](git-annex-worktree-repair.patch)
 - When kwt checks out a saved branch in an initialized annex, it prepares the shared local object store for that worktree.
   Before the patch, `kwt add` succeeded and `kwt changes` reported a clean checkout, but opening a resident file failed.
-  The regression reads the payload immediately, while checkout hooks and automatic filters remain disabled.
+  The regression reads both locked and unlocked payloads before any annex command, then uses plain `git add` to stage an edited file. kwt configures the installed git-annex process filter for this checkout and verifies that an unrelated filter and checkout hooks stay disabled.
   [kwt creation patch and native regression](kwt-annex-create.patch)
 - When kwt removes a checkout with a session, it checks the checkout before stopping the session.
   The patch includes ignored files in that check for a directory-symlink worktree.
@@ -122,23 +122,22 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
 
 Open the parent dataset as a Kenn project.
 On an existing branch, `kwt add <branch> <path>` checks out the recorded parent commit.
-Locally stored locked annex files are immediately readable.
+Locally stored locked and unlocked annex files are immediately readable on saved branches and new branches.
 Subdatasets stay uninstalled until requested.
 From the new checkout, `datalad get -s origin child/payload.bin` installs the recorded child and retrieves the file when its private origin has the bytes.
 An independent clone starts without the annex content; linked checkouts share their repository's local object store.
 If a named origin also lacks the key, DataLad 1.8 can report “already present” even though opening the file fails.
 Use `git annex contentlocation "$(git annex lookupkey file)"` in the owning dataset to check local availability.
 
-A file committed in unlocked mode (Git mode `100644`) initially contains its annex pointer text in this isolated checkout.
-For a reviewed file with resident content, run `git -c 'filter.annex.process=git-annex filter-process' annex fix -- file`.
-That command materializes the bytes using the installed filter for this command alone.
-The index retains the pointer and Git reports the file clean.
-
-After editing an unlocked file, use `datalad save -r -m "Save measurements"` to record the data and the changed child revision.
-For an individual data file, `git annex add --force-large -- file` stages an annex reference for `git commit`.
-On a saved-branch checkout, plain `git add` can stage the full contents of an unlocked file as a Git blob.
-Trusting the project's `.kwt.toml` and opening its terminal leaves the checkout's automatic Git filters disabled.
-If you already staged an unlocked file, `git restore --staged -- file` preserves the working bytes so you can stage them again through git-annex.
+After editing an unlocked annex file, use `git add -- file` and `git commit` as usual.
+The required process filter writes the revised bytes to the annex and stages their key in Git.
+For changes spanning a parent dataset and children, `datalad save -r -m "Save measurements"` records the edited data and child revisions.
+Opening an isolated checkout created by an earlier build enables the same filter and materializes resident files.
+If another checkout fetches a missing unlocked file later, reopening this workspace makes those bytes available here too.
+The replay checks that previously staged and unstaged edits survive an upgrade.
+A fresh provider clone with a git-annex metadata branch initializes a private annex at workspace creation.
+Its missing data can be retrieved from an explicitly selected source.
+[How the git-annex process filter works](https://git-annex.branchable.com/git-annex-filter-process/)
 
 The replay compares an ordinary Git superproject and a private DataLad dataset with an annexed child.
 It checks the terminal's working directory, branch reuse and removal refusals, edits made in both parent and child, the saved child commit, and content retrieval from an independent local clone.

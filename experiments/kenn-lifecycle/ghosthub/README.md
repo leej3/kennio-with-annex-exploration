@@ -4,6 +4,7 @@ Open **Ghosthub** from Applications, or run `open -a Ghosthub`.
 The app and the shell’s `kwt` use the same patched helper and ordinary kwt project registry.
 In the sidebar, expand **Projects** and select a linked branch to open its terminal.
 Select a project and use **⌘⇧N** to create a branch and worktree.
+To resume a saved branch that has no checkout, select the branch by name in that same sheet and choose **Create Worktree**.
 Use the host’s existing placement rules for ordinary and annex repositories.
 The private tests below run in separate disposable registries.
 
@@ -66,7 +67,8 @@ The installer records the previous CLI files in `cli-originals.json`.
 To roll back, quit Ghosthub, stop the kwt daemon, extract the saved application with `ditto -x -k` and restore the CLI files to the paths in that manifest.
 
 The [kwt daemon patch](kwt-daemon-cwd.patch) preserves the workstation's existing behavior of starting the detached daemon in its own state directory.
-The [kwt creation patch](../candidates/kwt-annex-create.patch) makes resident annex files readable when creating an isolated worktree.
+The [kwt creation and open patch](../candidates/kwt-annex-create.patch) makes locally available annex content readable in the checkout, including files committed in unlocked form.
+After opening a saved branch, you can edit an unlocked file and use `git add` to stage its new annex key.
 The [kwt removal patch](../candidates/kwt-annex-removal-preflight.patch) checks ignored annex files and submodule administration directories before cleanup.
 The [native patch](native-session-removal.patch) connects the app's local confirmation to kwt's session guard. tmux 3.8 can replace field-separating tabs with underscores when `LC_ALL=C`.
 The native overlay requests UTF-8 output with `tmux -u` for structured session, pane and client discovery.
@@ -112,13 +114,17 @@ pixi run --locked python "$check" --app "$app" --git "$candidate_git"
 pixi run --locked python "$check" --app "$app" --git "$candidate_git" --ui
 pixi run --locked python "$check" --app "$app" --git "$candidate_git" --ui-open
 pixi run --locked python "$check" --app "$app" --git "$candidate_git" --ui-create
+pixi run --locked python "$check" --app "$app" --git "$candidate_git" --ui-existing
 ~~~
 
 The first command checks the moved annex checkout, dirty and ignored files, clean removal, an ordinary DataLad worktree, and a populated subdataset.
 For `--ui`, expand **Projects → main**, remove **linked** through its confirmation sheet, and quit.
 For `--ui-open`, open **linked** in its terminal, request removal with the terminal running, dismiss the refusal, and quit.
 For `--ui-create`, select **main**, press **⌘⇧N**, enter `native-check`, choose **Create Branch**, and quit after the terminal opens.
-The check verifies the private tmux pane and reads the annexed file before running an annex command.
+For `--ui-existing`, select **main**, press **⌘⇧N**, select the local branch `native-saved`, and choose **Create Worktree**.
+Quit once the branch has a terminal window.
+Both creation checks verify the private tmux pane and read the locked payload and stored unlocked measurement before running an annex command.
+Each then edits the measurement, runs ordinary `git add`, and compares the staged pointer to the SHA-256 of the new bytes.
 Use **⌘R** if the initial inventory still shows **Loading workspaces**.
 After the app exits, the scripts check the branch and payload for clean removal, or the live pane, ignored file, private socket and saved session inventory for a refused removal.
 [Recorded results](../results/ghosthub-personal.json)

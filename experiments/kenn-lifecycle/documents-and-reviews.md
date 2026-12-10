@@ -6,28 +6,29 @@ Set `fixture` to the final `kenn-annex-…` directory printed by that replay and
 
 ## Docbank
 
-Docbank rejects an annexed file represented by a checkout symlink, even when the content is present.
-Both `document add` on the file and a filtered import of its parent directory returned exit 1 with zero files added.
-The [single-file importer](docbank-add-annex.py) looks up the selected annex key, obtains its local object path from git-annex, and stages a regular file with the checkout name.
-The receipt includes the annex key.
-The private staging directory is removed after the command.
+Docbank's standalone importer skips symlinks.
+This is useful when importing a directory that happens to contain links to other material.
+A locked annex file is such a link.
+Keep the dataset under DataLad and choose individual documents for Docbank when you need archival copies.
+
+For a selected file, retrieve its bytes, copy it to a staging directory with `cp -L`, and import the resulting regular file.
+Here `linked` is the disposable linked checkout printed by `reproduce.py --fixture-only`, `run` is a fresh experiment directory and `docbank` is the release executable.
 
 ~~~sh
-export DOCBANK_HOME="$fixture/docbank-test-vault" DOCBANK_API_PORT=0
-mkdir -p "$fixture/staging"
-pixi run --locked python experiments/kenn-lifecycle/docbank-add-annex.py \
-  "$fixture/submodule-worktree/payload.bin" --dest /reports \
-  --stage-in "$fixture/staging" --docbank "$docbank"
-"$docbank" document get /reports/payload.bin "$fixture/verified.bin" --json
-cmp "$fixture/submodule-worktree/payload.bin" "$fixture/verified.bin"
+export DOCBANK_HOME="$run/vault" DOCBANK_API_PORT=0
+mkdir "$run/selected"
+(cd "$linked" && datalad get payload.bin)
+cp -L "$linked/payload.bin" "$run/selected/payload.bin"
+"$docbank" document add "$run/selected/payload.bin" --dest /reports --json
+"$docbank" document get /reports/payload.bin "$run/downloaded.bin" --json
+cmp "$linked/payload.bin" "$run/downloaded.bin"
 "$docbank" daemon stop
 ~~~
 
-Docbank returned all 39 bytes with SHA-256 `686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd`.
-In a separate private clone with the same key and no local object, the importer returned exit 1 before creating a vault entry.
-Use `datalad get` for the selected file first when its content is available from an authorized source.
-The importer reads the recorded annex object.
-Save an edited unlocked file first to import its new version.
+The downloaded file retained its name and all 39 bytes (SHA-256 `686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd`).
+The earlier [single-file importer](docbank-add-annex.py) additionally records the saved annex key.
+A Kata attachment offers another explicit choice when a report belongs with an issue.
+[Attachment round trip](../../deployment/checks.md)
 
 ## RoboRev
 

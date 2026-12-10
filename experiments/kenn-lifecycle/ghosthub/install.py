@@ -65,7 +65,7 @@ def build_kwt(stage, resources):
     run("git", "-C", source, "apply", "--index", HERE.parent / "candidates/kwt-annex-removal-preflight.patch")
     run("git", "-C", source, "apply", "--index", HERE.parent / "candidates/kwt-annex-create.patch")
     run("go", "test", "-count=1", "./worktree", "./internal/daemon", "./internal/lifecycle", cwd=source)
-    version = f"{revision[:12]}-annex-create-guard"
+    version = f"{revision[:12]}-annex-edit-guard"
     flags = f"-X go.kenn.io/kwt/internal/cmd.version={version} -X go.kenn.io/kwt/internal/cmd.commit={revision}"
     binary = stage / "kwt-runtime"
     run("go", "build", "-trimpath", "-ldflags", flags, "-o", binary, "./cmd/kwt", cwd=source)

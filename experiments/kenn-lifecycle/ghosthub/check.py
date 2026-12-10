@@ -122,13 +122,41 @@ def verify_private_session_snapshot(stage, session):
         raise RuntimeError("The saved kwt sessions do not match the isolated fixture")
 
 
-def check_pane(root, env, session, checkout):
+def check_pane(root, env, session, checkout, helper):
     pane = invoke(env, root, "tmux", "-u", "-L", "kwt", "display-message", "-p", "-t", "=" + session + ":",
                   "#{socket_path}\t#{pane_current_path}").strip().split("\t")
     if (len(pane) != 2 or not Path(pane[0]).is_relative_to(Path(env["TMUX_TMPDIR"]))
             or Path(pane[1]).resolve() != checkout.resolve()):
         raise RuntimeError(f"Unexpected socket or pane after opening {checkout}: {pane!r}")
+    if not any((root / "case/state/tmux").glob("*.json")):
+        # A quick quit can precede the first periodic session snapshot.
+        invoke(env, checkout, helper, "session", "snapshot", "--json")
     verify_private_session_snapshot(root, session)
+
+
+def prepare_unlocked_measurement(env, main, git):
+    unlocked = main / "measurement.bin"
+    unlocked.write_bytes(b"Initial native fixture measurement.\n")
+    invoke(env, main, git, "annex", "add", "--force-large", "--backend=SHA256E", "--", unlocked.name)
+    invoke(env, main, git, "commit", "-qm", "Record measurement", "--", unlocked.name)
+    invoke(env, main, git, "annex", "unlock", "--", unlocked.name)
+    invoke(env, main, git, "commit", "-qm", "Store measurement unlocked", "--", unlocked.name)
+    if not invoke(env, main, git, "ls-tree", "HEAD", unlocked.name).startswith("100644 "):
+        raise RuntimeError("Fixture did not commit an unlocked annex pointer")
+
+
+def verify_unlocked_edit(env, checkout, git):
+    measurement = checkout / "measurement.bin"
+    if measurement.is_symlink() or measurement.read_bytes() != b"Initial native fixture measurement.\n":
+        raise RuntimeError("The opened worktree did not materialize its resident unlocked file")
+    edited = b"New native fixture measurement.\n"
+    measurement.write_bytes(edited)
+    invoke(env, checkout, git, "add", "--", measurement.name)
+    staged = invoke(env, checkout, git, "show", f":{measurement.name}").strip()
+    key = f"SHA256E-s{len(edited)}--{hashlib.sha256(edited).hexdigest()}.bin"
+    if staged != "/annex/objects/" + key or measurement.read_bytes() != edited:
+        raise RuntimeError("Git did not stage the edited file as its new annex key")
+    return {"opened_unlocked_file": "resident bytes", "ordinary_git_add": "staged new annex key"}
 
 
 def verify_removal(info):
@@ -204,17 +232,28 @@ def main():
                        help="Open linked in the app, try Remove Worktree with its terminal running, then quit")
     modes.add_argument("--ui-create", action="store_true",
                        help="Create native-check from the project's New Worktree sheet, open its terminal, and quit")
+    modes.add_argument("--ui-existing", action="store_true",
+                       help="Create a worktree for the existing native-saved branch, open its terminal, and quit")
     args = p.parse_args()
+    creating = args.ui_create or args.ui_existing
     root = fixture(args.app.resolve(strict=True), args.git.absolute())
     info = json.loads((root / "fixture.json").read_text())
     env = fixture_env(root)
+    if creating:
+        # Exercise the normal hook policy, including the existing-branch guard.
+        # This fixture already has an empty HOME and isolated global/system config.
+        for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
+            env.pop(name)
     print(f"Fixture: {root.relative_to(ROOT)}", flush=True)
     active_session = info["session"] if args.ui_open else None
+    helper = args.app / "Contents/Helpers/kwt"
     try:
-        if args.ui or args.ui_open or args.ui_create:
-            if args.ui_create:
-                helper = args.app / "Contents/Helpers/kwt"
+        if args.ui or args.ui_open or creating:
+            if creating:
                 main = Path(info["main"])
+                prepare_unlocked_measurement(env, main, info["git"])
+                if args.ui_existing:
+                    invoke(env, main, info["git"], "branch", "native-saved")
                 (main / ".kwt.toml").write_text('[worktree]\nbasedir = ".."\n[naming]\ntemplate = "main={{.Branch}}"\n')
                 invoke(env, main, helper, "config", "trust", "--yes", main)
             if args.ui_open:
@@ -225,25 +264,28 @@ def main():
                 subprocess.run([args.app / "Contents/MacOS/Ghosthub", "-ApplePersistenceIgnoreState", "YES",
                                 "-SUEnableAutomaticChecks", "NO", "-ghosthub.settings.application.onboardingCompleted",
                                 "YES"], env=env, cwd=root, stdout=log, stderr=log, check=True)
-            if args.ui_create:
+            if creating:
+                branch = "native-saved" if args.ui_existing else "native-check"
                 main = Path(info["main"])
                 rows = json.loads(invoke(env, main, helper, "list", "--json"))
-                row = next(item for item in rows if item["branch"] == "native-check")
+                row = next(item for item in rows if item["branch"] == branch)
                 checkout = Path(row["path"])
-                if checkout.resolve() != (main.parent / "main=native-check").resolve():
+                if checkout.resolve() != (main.parent / ("main=" + branch)).resolve():
                     raise RuntimeError("The new worktree ignored the trusted repository-specific placement")
                 active_session = row["session_name"]
-                check_pane(root, env, active_session, checkout)
+                check_pane(root, env, active_session, checkout, helper)
                 if invoke(env, checkout, info["git"], "config", "--local", "--get", "annex.private").strip() != "true":
                     raise RuntimeError("The new worktree lost its private annex setting")
                 if digest(checkout / "payload.bin") != info["payload"]:
                     raise RuntimeError("The new worktree cannot immediately read the annexed payload")
+                edit_result = verify_unlocked_edit(env, checkout, info["git"])
                 invoke(env, checkout, info["git"], "annex", "info", "--fast")
                 result = {"native_ui_create": "passed", "native_ui_open_created": "passed",
                           "private_socket_and_inventory": "verified", "git_annex_info": "passed",
-                          "immediate_payload_sha256": info["payload"], "repository_local_placement": "verified"}
+                          "immediate_payload_sha256": info["payload"], "repository_local_placement": "verified",
+                          **edit_result}
             elif args.ui_open:
-                check_pane(root, env, active_session, Path(info["moved"]))
+                check_pane(root, env, active_session, Path(info["moved"]), helper)
                 if (Path(info["moved"]) / "scratch").read_bytes() != b"retain this local work\n":
                     raise RuntimeError("Refused UI removal lost an ignored file")
                 result = {"native_ui_open": "passed", "pane_cwd": "moved checkout",

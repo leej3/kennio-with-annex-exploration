@@ -43,7 +43,7 @@
   "default_install": {
     "bundle": "/Applications/Ghosthub.app",
     "bundle_id": "com.ghosthub",
-    "kwt_version": "cc178d9a1517-annex-create-guard",
+    "kwt_version": "cc178d9a1517-annex-edit-guard",
     "git_annex_version": "10.20261208",
     "helper": {
       "inventory_after_move": "passed",
@@ -62,7 +62,9 @@
       "private_socket_and_inventory": "verified",
       "git_annex_info": "passed",
       "immediate_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
-      "repository_local_placement": "verified"
+      "repository_local_placement": "verified",
+      "opened_unlocked_file": "resident bytes",
+      "ordinary_git_add": "staged new annex key"
     },
     "native_live_removal_after_create": "refused; session preserved",
     "local_registry": "existing settings and projects retained",
@@ -73,14 +75,14 @@
       "coverage": "local provisioner contracts"
     },
     "bundled_ssh_helpers": {
-      "version_tree": "b81c46c153e9c32ddabfb7d89e11b00b9affdd7a",
+      "version_tree": "136cf08d56614a4101829c8e5ac2f049761878b2",
       "sha256": {
-        "darwin-amd64": "8d832c3d2da879222480de3535bc96f840a6ba946898bdc3965494b47c0175b3",
-        "darwin-arm64": "db8604e36c9f4d43108a1f3b0259055b594ae5de40395baba50c125a8a474aa5",
-        "linux-amd64": "6c5a4bb7856a3647846ca37e5f2ddc1b2b1a92f0cb786426aebfd8e80041a176",
-        "linux-arm64": "b3f5060ec79fa08ccb32072fc226fffbe8d475236fd58fdfa3af954bde877c85",
-        "windows-amd64": "a6e1c78886a7665c8e20624bc1641382a171c2778169cc598f1f0d543e2c4be4",
-        "windows-arm64": "88138f29fedb8c03e161846d91275b6681b55820d0918acc14e6f04247fa6581"
+        "darwin-amd64": "c2ded0a8d380b0d43f34b731eca6deb187c330db6f584855ae1ba709857dc804",
+        "darwin-arm64": "c032d32c55e0605062e759b2fd4786508f06e548d48e18ef814cec8e929f4704",
+        "linux-amd64": "47253bc900e526fe3bea72b2c6cb2ff1be3aa1caed09c8a46a679ccd7ad8b4d9",
+        "linux-arm64": "cfc1d3a3cdfbcd61ab12b2777230332049dfe59f3bfcf82539681ed8c2b107f7",
+        "windows-amd64": "ec9a49ad2203fe827c142c25d31645fa71992d38b24dcbd5707a4a58d95be8af",
+        "windows-arm64": "d4755a68a5cbe4eb1546e1a401739572486c020d1db0146de445b5936d0dd862"
       },
       "macos_arm64_version_handshake": "passed",
       "other_platforms": "cross-built and Go target verified"
@@ -95,6 +97,17 @@
       "inventory": "project section visible",
       "agent_hook_auto_install": false,
       "continue_interrupted_agents": false
+    },
+    "native_saved_branch": {
+      "native_ui_create": "passed",
+      "native_ui_open_created": "passed",
+      "private_socket_and_inventory": "verified",
+      "git_annex_info": "passed",
+      "immediate_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
+      "repository_local_placement": "verified",
+      "opened_unlocked_file": "resident bytes",
+      "ordinary_git_add": "staged new annex key",
+      "previous_build": "The earlier create-only helper opened the terminal with the resident unlocked file still containing its pointer."
     }
   }
 }

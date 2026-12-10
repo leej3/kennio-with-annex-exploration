@@ -1,0 +1,1110 @@
+diff --git a/frontend/openapi/openapi.yaml b/frontend/openapi/openapi.yaml
+index d59cdb6..e69d472 100644
+--- a/frontend/openapi/openapi.yaml
++++ b/frontend/openapi/openapi.yaml
+@@ -16219,6 +16219,13 @@ paths:
+           schema:
+             description: Set to true when the workspace view is showing.
+             type: boolean
++        - description: Set on repeated runtime polls after opening the workspace.
++          explode: false
++          in: query
++          name: polling
++          schema:
++            description: Set on repeated runtime polls after opening the workspace.
++            type: boolean
+         - in: path
+           name: connection_id
+           required: true
+@@ -19378,6 +19385,11 @@ paths:
+           name: viewing
+           schema:
+             type: boolean
++        - description: Set on repeated runtime polls after opening the workspace.
++          in: query
++          name: polling
++          schema:
++            type: boolean
+       responses:
+         default:
+           content:
+@@ -32305,6 +32317,13 @@ paths:
+           schema:
+             description: Set to true when the workspace view is showing.
+             type: boolean
++        - description: Set on repeated runtime polls after opening the workspace.
++          explode: false
++          in: query
++          name: polling
++          schema:
++            description: Set on repeated runtime polls after opening the workspace.
++            type: boolean
+       responses:
+         "200":
+           content:
+diff --git a/frontend/src/lib/api/generated/models/getDevboxRuntimeParams.ts b/frontend/src/lib/api/generated/models/getDevboxRuntimeParams.ts
+index f526746..fbd8a64 100644
+--- a/frontend/src/lib/api/generated/models/getDevboxRuntimeParams.ts
++++ b/frontend/src/lib/api/generated/models/getDevboxRuntimeParams.ts
+@@ -5,4 +5,6 @@
+ export type GetDevboxRuntimeParams = {
+   /** Set to true when the workspace view is showing. */
+   viewing?: boolean;
++  /** Set on repeated runtime polls after opening the workspace. */
++  polling?: boolean;
+ };
+diff --git a/frontend/src/lib/api/generated/models/getFleetWorkspaceRuntimeParams.ts b/frontend/src/lib/api/generated/models/getFleetWorkspaceRuntimeParams.ts
+index 0499e03..23e6390 100644
+--- a/frontend/src/lib/api/generated/models/getFleetWorkspaceRuntimeParams.ts
++++ b/frontend/src/lib/api/generated/models/getFleetWorkspaceRuntimeParams.ts
+@@ -5,4 +5,6 @@
+ export type GetFleetWorkspaceRuntimeParams = {
+   /** Set to true when the workspace view is showing. */
+   viewing?: boolean;
++  /** Set on repeated runtime polls after opening the workspace. */
++  polling?: boolean;
+ };
+diff --git a/frontend/src/lib/api/generated/models/getWorkspaceRuntimeParams.ts b/frontend/src/lib/api/generated/models/getWorkspaceRuntimeParams.ts
+index 8ef8f12..fba5948 100644
+--- a/frontend/src/lib/api/generated/models/getWorkspaceRuntimeParams.ts
++++ b/frontend/src/lib/api/generated/models/getWorkspaceRuntimeParams.ts
+@@ -5,4 +5,6 @@
+ export type GetWorkspaceRuntimeParams = {
+   /** Set to true when the workspace view is showing. */
+   viewing?: boolean;
++  /** Set on repeated runtime polls after opening the workspace. */
++  polling?: boolean;
+ };
+diff --git a/frontend/src/lib/components/mobile/MobileWorkspaceTerminal.svelte b/frontend/src/lib/components/mobile/MobileWorkspaceTerminal.svelte
+index 2a6bfeb..42d52a0 100644
+--- a/frontend/src/lib/components/mobile/MobileWorkspaceTerminal.svelte
++++ b/frontend/src/lib/components/mobile/MobileWorkspaceTerminal.svelte
+@@ -407,7 +407,7 @@
+     return visible && document.visibilityState === "visible";
+   }
+ 
+-  function readRuntime(force = false, viewing = false) {
++  function readRuntime(force = false, viewing = false, polling = false) {
+     const id = workspaceId;
+     const activeHostKey = hostKey;
+     const admission =
+@@ -417,7 +417,7 @@
+     return Effect.gen(function* () {
+       if (admission !== undefined) queuedLaunchRead = admission;
+       const workflow = yield* WorkspaceRuntimeWorkflow;
+-      const result = yield* workflow.read(runtimeOwner, id, activeHostKey, { force, viewing });
++      const result = yield* workflow.read(runtimeOwner, id, activeHostKey, { force, viewing, ...(polling ? { polling: true } : {}) });
+       if (Option.isSome(result) && workspaceId === id && hostKey === activeHostKey) {
+         yield* Effect.sync(() => {
+           applyRuntime(result.value);
+@@ -564,7 +564,7 @@
+   function refreshWorkspaceState() {
+     return Effect.gen(function* () {
+       if (workspace?.status !== "ready") yield* loadWorkspace();
+-      if (workspace?.status === "ready") yield* readRuntime(false, viewingNow());
++      if (workspace?.status === "ready") yield* readRuntime(false, viewingNow(), true);
+     });
+   }
+ 
+diff --git a/frontend/src/lib/components/terminal/WorkspaceTerminalView.svelte b/frontend/src/lib/components/terminal/WorkspaceTerminalView.svelte
+index e854668..107117b 100644
+--- a/frontend/src/lib/components/terminal/WorkspaceTerminalView.svelte
++++ b/frontend/src/lib/components/terminal/WorkspaceTerminalView.svelte
+@@ -2731,6 +2731,7 @@
+   interface FetchRuntimeOptions {
+     force?: boolean;
+     viewing?: boolean;
++    polling?: boolean;
+   }
+ 
+   function fetchRuntimeProgram(
+@@ -4129,7 +4130,7 @@
+       pollWhileVisible(
+         Effect.suspend(() =>
+           isCurrentWorkspace(id, hostKey)
+-            ? fetchRuntimeProgram({ viewing: true }).pipe(Effect.asVoid)
++            ? fetchRuntimeProgram({ viewing: true, polling: true }).pipe(Effect.asVoid)
+             : Effect.void,
+         ),
+         "3 seconds",
+diff --git a/frontend/src/lib/components/terminal/WorkspaceTerminalView.test.ts b/frontend/src/lib/components/terminal/WorkspaceTerminalView.test.ts
+index 6dd2581..877dbb7 100644
+--- a/frontend/src/lib/components/terminal/WorkspaceTerminalView.test.ts
++++ b/frontend/src/lib/components/terminal/WorkspaceTerminalView.test.ts
+@@ -2217,7 +2217,7 @@ describe("WorkspaceTerminalView", () => {
+     // The showing view's open read and polls tell the host someone is viewing.
+     expect(mocks.workspaceRuntimeParams.mock.calls.map(([params]) => params)).toEqual([
+       { viewing: true },
+-      { viewing: true },
++      { viewing: true, polling: true },
+     ]);
+     setIntervalSpy.mockRestore();
+   });
+diff --git a/frontend/src/lib/components/terminal/workspace-runtime-workflow.ts b/frontend/src/lib/components/terminal/workspace-runtime-workflow.ts
+index 918fd5f..cce6333 100644
+--- a/frontend/src/lib/components/terminal/workspace-runtime-workflow.ts
++++ b/frontend/src/lib/components/terminal/workspace-runtime-workflow.ts
+@@ -47,6 +47,7 @@ export interface WorkspaceRuntimePort {
+   readonly read: (
+     target: WorkspaceRuntimeTarget,
+     viewing?: boolean,
++    polling?: boolean,
+   ) => Effect.Effect<WorkspaceRuntimeState, WorkspaceRuntimePortFailure>;
+   readonly launch: (
+     target: WorkspaceRuntimeTarget,
+@@ -114,6 +115,7 @@ export interface WorkspaceRuntimeReadOptions {
+   readonly force?: boolean | undefined;
+   /** The workspace view is showing: the host counts it as a viewer and resumes idle-stopped agents. */
+   readonly viewing?: boolean | undefined;
++  readonly polling?: boolean | undefined;
+ }
+ 
+ export interface AcceptedWorkspaceLaunchReconciliation {
+@@ -1165,7 +1167,8 @@ export function makeWorkspaceRuntimeWorkflow(
+             ]
+           >([existing.fiber, current]);
+         }
+-        return FiberMap.run(reads, owner, port.read(target, options.viewing)).pipe(
++        const request = options.polling === true ? port.read(target, options.viewing, true) : port.read(target, options.viewing);
++        return FiberMap.run(reads, owner, request).pipe(
+           Effect.map((nextFiber) => [nextFiber, new Map(current).set(owner, { targetKey, fiber: nextFiber })]),
+         );
+       });
+@@ -1388,19 +1391,20 @@ async function rawResponseBody(response: Response): Promise<unknown> {
+ export const WorkspaceRuntimePortLive = Effect.gen(function* () {
+   const api = yield* GeneratedApi;
+ 
+-  const read = Effect.fn("WorkspaceRuntimePort.read")(function* (target: WorkspaceRuntimeTarget, viewing?: boolean) {
++  const read = Effect.fn("WorkspaceRuntimePort.read")(function* (target: WorkspaceRuntimeTarget, viewing?: boolean, polling?: boolean) {
+     const { workspaceId, hostKey } = target;
++    const query = viewing === true ? { viewing: true, ...(polling ? { polling: true } : {}) } : {};
+     if (hostKey !== undefined) {
+       const data = yield* api.execute<unknown>("load fleet workspace runtime", (signal) =>
+         hostKey.startsWith("devbox:")
+           ? api.client.DevboxesService.getDevboxRuntime(
+               { connectionId: hostKey.slice(7), id: workspaceId },
+-              viewing === true ? { viewing } : {},
++              query,
+               { signal },
+             )
+           : api.client.FleetService.getFleetWorkspaceRuntime(
+               { hostKey, id: workspaceId },
+-              viewing === true ? { viewing: true } : {},
++              query,
+               { signal },
+             ),
+       );
+@@ -1417,7 +1421,7 @@ export const WorkspaceRuntimePortLive = Effect.gen(function* () {
+       };
+     }
+     const runtime = yield* api.execute("load workspace runtime", (signal) =>
+-      api.client.WorkspacesService.getWorkspaceRuntime({ id: workspaceId }, viewing === true ? { viewing } : {}, {
++      api.client.WorkspacesService.getWorkspaceRuntime({ id: workspaceId }, query, {
+         signal,
+       }),
+     );
+diff --git a/internal/apiclient/generated/client.go b/internal/apiclient/generated/client.go
+index 3dce94a..d81f281 100644
+--- a/internal/apiclient/generated/client.go
++++ b/internal/apiclient/generated/client.go
+@@ -16875,6 +16875,7 @@ func (c *Client) GetDevboxRuntimeWithResponse(ctx context.Context, options *GetD
+ 	var err error
+ 
+ 	queryEncoding := map[string]runtime.QueryEncoding{
++		"polling": {Style: "form", Explode: &[]bool{false}[0]},
+ 		"viewing": {Style: "form", Explode: &[]bool{false}[0]},
+ 	}
+ 	reqParams := runtime.RequestOptionsParameters{
+@@ -43682,6 +43683,7 @@ func (c *Client) GetWorkspaceRuntimeWithResponse(ctx context.Context, options *G
+ 	var err error
+ 
+ 	queryEncoding := map[string]runtime.QueryEncoding{
++		"polling": {Style: "form", Explode: &[]bool{false}[0]},
+ 		"viewing": {Style: "form", Explode: &[]bool{false}[0]},
+ 	}
+ 	reqParams := runtime.RequestOptionsParameters{
+@@ -45535,6 +45537,7 @@ func (c *Client) RetryDevboxWorkspaceRaw(ctx context.Context, httpClient *http.C
+ func (c *Client) GetDevboxRuntimeRaw(ctx context.Context, httpClient *http.Client, options *GetDevboxRuntimeRequestOptions, reqEditors ...runtime.RequestEditorFn) (*http.Response, error) {
+ 
+ 	queryEncoding := map[string]runtime.QueryEncoding{
++		"polling": {Style: "form", Explode: &[]bool{false}[0]},
+ 		"viewing": {Style: "form", Explode: &[]bool{false}[0]},
+ 	}
+ 	reqParams := runtime.RequestOptionsParameters{
+@@ -52309,6 +52312,7 @@ func (c *Client) RevealWorkspaceRaw(ctx context.Context, httpClient *http.Client
+ func (c *Client) GetWorkspaceRuntimeRaw(ctx context.Context, httpClient *http.Client, options *GetWorkspaceRuntimeRequestOptions, reqEditors ...runtime.RequestEditorFn) (*http.Response, error) {
+ 
+ 	queryEncoding := map[string]runtime.QueryEncoding{
++		"polling": {Style: "form", Explode: &[]bool{false}[0]},
+ 		"viewing": {Style: "form", Explode: &[]bool{false}[0]},
+ 	}
+ 	reqParams := runtime.RequestOptionsParameters{
+@@ -53331,6 +53335,7 @@ func NewGetDevboxRuntimeRequest(ctx context.Context, baseURL string, options *Ge
+ 	c := NewClient(apiClient)
+ 
+ 	queryEncoding := map[string]runtime.QueryEncoding{
++		"polling": {Style: "form", Explode: &[]bool{false}[0]},
+ 		"viewing": {Style: "form", Explode: &[]bool{false}[0]},
+ 	}
+ 	reqParams := runtime.RequestOptionsParameters{
+@@ -60518,6 +60523,7 @@ func NewGetWorkspaceRuntimeRequest(ctx context.Context, baseURL string, options
+ 	c := NewClient(apiClient)
+ 
+ 	queryEncoding := map[string]runtime.QueryEncoding{
++		"polling": {Style: "form", Explode: &[]bool{false}[0]},
+ 		"viewing": {Style: "form", Explode: &[]bool{false}[0]},
+ 	}
+ 	reqParams := runtime.RequestOptionsParameters{
+@@ -64458,6 +64464,9 @@ type GetDevboxFilesQuery struct {
+ type GetDevboxRuntimeQuery struct {
+ 	// Viewing Set to true when the workspace view is showing.
+ 	Viewing *bool `json:"viewing,omitempty"`
++
++	// Polling Set on repeated runtime polls after opening the workspace.
++	Polling *bool `json:"polling,omitempty"`
+ }
+ 
+ type ListDevboxAcpSessionsQuery struct {
+@@ -64602,6 +64611,9 @@ type GetFleetWorkspaceFilesQuery struct {
+ type GetFleetWorkspaceRuntimeQuery struct {
+ 	// Viewing Set to true when the workspace view is showing.
+ 	Viewing *bool `json:"viewing,omitempty"`
++
++	// Polling Set on repeated runtime polls after opening the workspace.
++	Polling *bool `json:"polling,omitempty"`
+ }
+ 
+ type ListFleetWorkspaceAcpSessionsQuery struct {
+@@ -65140,6 +65152,9 @@ type GetWorkspaceFilesQuery struct {
+ type GetWorkspaceRuntimeQuery struct {
+ 	// Viewing Set to true when the workspace view is showing.
+ 	Viewing *bool `json:"viewing,omitempty"`
++
++	// Polling Set on repeated runtime polls after opening the workspace.
++	Polling *bool `json:"polling,omitempty"`
+ }
+ 
+ type ListWorkspaceAcpSessionsQuery struct {
+diff --git a/internal/server/fleetapi/fleet_proxy.go b/internal/server/fleetapi/fleet_proxy.go
+index 784f849..08f91ef 100644
+--- a/internal/server/fleetapi/fleet_proxy.go
++++ b/internal/server/fleetapi/fleet_proxy.go
+@@ -267,6 +267,7 @@ func (s *Handler) registerFleetOperationRoutes(api huma.API) {
+ 			pathParams:  []string{"host_key", "id"},
+ 			queryParams: []*huma.Param{
+ 				{Name: "viewing", In: "query", Description: "Set to true when the workspace view is showing.", Schema: &huma.Schema{Type: "boolean"}},
++				{Name: "polling", In: "query", Description: "Set on repeated runtime polls after opening the workspace.", Schema: &huma.Schema{Type: "boolean"}},
+ 			},
+ 			targetPath: func(r *http.Request) string {
+ 				return "/api/v1/workspaces/" + escapePath(r.PathValue("id")) + "/runtime"
+diff --git a/internal/server/workspaceapi/routes_handlers.go b/internal/server/workspaceapi/routes_handlers.go
+index 086bb05..dbd6d15 100644
+--- a/internal/server/workspaceapi/routes_handlers.go
++++ b/internal/server/workspaceapi/routes_handlers.go
+@@ -141,6 +141,7 @@ type getWorkspaceRuntimeInput struct {
+ 	// Viewing marks a read from the workspace view while it shows; only such
+ 	// reads count as a viewer for idle stop and resume idle-stopped agents.
+ 	Viewing bool `query:"viewing" doc:"Set to true when the workspace view is showing."`
++	Polling bool `query:"polling" doc:"Set on repeated runtime polls after opening the workspace."`
+ }
+ 
+ type launchWorkspaceRuntimeSessionInput struct {
+@@ -2681,6 +2682,15 @@ func (s *Handler) getWorkspaceRuntime(
+ 	ctx context.Context,
+ 	input *getWorkspaceRuntimeInput,
+ ) (*getWorkspaceRuntimeOutput, error) {
++	if input.Viewing && !input.Polling {
++		summary, err := s.getRuntimeWorkspace(ctx, input.ID)
++		if err != nil {
++			return nil, err
++		}
++		if err := s.workspaces.PrepareWorkspaceOpen(ctx, &summary.Workspace); err != nil {
++			return nil, httpapi.Internal("prepare workspace checkout: " + err.Error())
++		}
++	}
+ 	result, err := s.GetWorkspaceRuntimeService(ctx, input.ID, input.Viewing)
+ 	if err != nil {
+ 		return nil, err
+@@ -3415,6 +3425,9 @@ func (s *Handler) getReadyRuntimeWorkspace(
+ 		return nil, httpapi.Conflict(httpapi.CodeConflict,
+ 			"workspace not ready (status: "+summary.Status+")", nil)
+ 	}
++	if err := s.workspaces.PrepareWorkspaceOpen(ctx, &summary.Workspace); err != nil {
++		return nil, httpapi.Internal("prepare workspace checkout: " + err.Error())
++	}
+ 	return summary, nil
+ }
+ 
+@@ -3499,6 +3512,9 @@ func (s *Handler) DeleteWorkspace(
+ 		if admitted {
+ 			s.persistWorkspaceDeletionFailure(ctx, input.ID, err.Error())
+ 		}
++		if conflict, ok := errors.AsType[*workspace.ChildRemovalConflict](err); ok {
++			return nil, httpapi.Conflict(httpapi.CodeWorktreeDirty, conflict.Error(), nil)
++		}
+ 		if condition, ok := errors.AsType[*worktree.ConditionError](err); ok {
+ 			switch condition.Reason {
+ 			case worktree.ReasonInitializedSubmodule:
+diff --git a/internal/workspace/managed_submodule_removal.go b/internal/workspace/managed_submodule_removal.go
+new file mode 100644
+index 0000000..ac15285
+--- /dev/null
++++ b/internal/workspace/managed_submodule_removal.go
+@@ -0,0 +1,575 @@
++package workspace
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io/fs"
++	"net/url"
++	"os"
++	"path/filepath"
++	"slices"
++	"strings"
++	"time"
++
++	"go.kenn.io/forge/internal/procutil"
++	"go.kenn.io/kwt/worktree"
++)
++
++// ChildRemovalConflict describes a local checkout whose removal cannot be
++// admitted. Remote URLs and transport diagnostics can contain credentials.
++type ChildRemovalConflict struct{ Path, Reason string }
++
++func (e *ChildRemovalConflict) Error() string {
++	return fmt.Sprintf("cannot remove %q: %s", e.Path, e.Reason)
++}
++
++type removalDirectory struct {
++	path string
++	info os.FileInfo
++}
++type childRemovalPlan struct {
++	root, registration string
++	force              bool
++	installed          int
++	directories        []removalDirectory
++	verifiedObjects    map[string]bool
++}
++
++func removalGit(ctx context.Context, cwd string, args ...string) (string, error) {
++	cmd := workspaceGitCommand(ctx, cwd, gitArgsWithoutHooks(args...)...)
++	out, err := procutil.Output(ctx, cmd, "git subprocess capacity")
++	return string(out), err
++}
++
++func (p *childRemovalPlan) independentPath(path string) bool {
++	if !filepath.IsAbs(path) {
++		return false
++	}
++	canonical, err := filepath.EvalSymlinks(path)
++	return err == nil && !removalPathWithin(p.root, canonical) && !removalPathWithin(p.registration, canonical)
++}
++
++func removalPathWithin(parent, path string) bool {
++	relative, err := filepath.Rel(parent, path)
++	return err == nil && (relative == "." || filepath.IsLocal(relative))
++}
++
++func planWorkspaceRemoval(ctx context.Context, scope *worktree.Scope, ws *Workspace, reg worktree.Registration, force bool) (worktree.RemovalRequest, *childRemovalPlan, error) {
++	req := worktree.RemovalRequest{Path: ws.WorktreePath, Force: force, IncludeIgnored: true, Authority: worktree.ExactRegisteredPath}
++	// Let kwt enforce the usual admission rules and distinguish clean
++	// checkouts with populated modules from other failures.
++	probe := req
++	probe.Claim = func(context.Context, func() error, func() (worktree.RemovalResult, error)) (bool, error) {
++		return false, nil
++	}
++	_, err := scope.Remove(ctx, probe)
++	if err != nil {
++		condition, ok := errors.AsType[*worktree.ConditionError](err)
++		if !ok || condition.Reason != worktree.ReasonInitializedSubmodule {
++			return req, nil, err
++		}
++	}
++	root, err := filepath.EvalSymlinks(ws.WorktreePath)
++	if err != nil {
++		return req, nil, err
++	}
++	admin, err := filepath.EvalSymlinks(reg.GitDir)
++	if err != nil {
++		return req, nil, err
++	}
++	plan := &childRemovalPlan{root: root, registration: admin, force: force}
++	if err := plan.inspect(ctx, root, admin); err != nil {
++		return req, nil, err
++	}
++	if plan.installed > 0 {
++		req.Force = true // Native Git requires this even for a verified, clean submodule.
++		if !force {
++			req.Conditions = &worktree.RemovalConditions{RequireClean: true, IncludeIgnored: true, ExpectedGitDir: reg.GitDir}
++		}
++		req.Identity = workspaceIdentity(ws)
++		req.Authority = worktree.MatchingIdentity
++		if err := scope.WithIdentity(ctx, ws.WorktreePath, req.Identity, func(*worktree.Scope) error { return nil }); err != nil {
++			return req, nil, plan.refuse(root, "workspace ownership marker no longer matches")
++		}
++	}
++	return req, plan, nil
++}
++
++func (p *childRemovalPlan) refuse(path, reason string) error {
++	name, _ := filepath.Rel(p.root, path)
++	return &ChildRemovalConflict{name, reason}
++}
++
++func (p *childRemovalPlan) inspect(ctx context.Context, parent, admin string) error {
++	if p.force {
++		// An untracked nested repository can own a sibling checkout. Git's
++		// forced recursive unlink cannot establish ownership of that repository.
++		untracked, err := removalGit(ctx, parent, "ls-files", "--others", "--directory", "-z")
++		if err != nil {
++			return p.refuse(parent, "cannot inspect untracked paths")
++		}
++		for name := range strings.SplitSeq(untracked, "\x00") {
++			if !strings.HasSuffix(name, "/") || !filepath.IsLocal(name) {
++				continue
++			}
++			err := filepath.WalkDir(filepath.Join(parent, name), func(path string, d fs.DirEntry, err error) error {
++				if err != nil {
++					return err
++				}
++				if err := ctx.Err(); err != nil {
++					return err
++				}
++				if d.Name() == ".git" {
++					return p.refuse(path, "untracked nested repository has no verified workspace registration")
++				}
++				return nil
++			})
++			if err != nil {
++				return err
++			}
++		}
++	}
++	entries, err := removalGit(ctx, parent, "ls-files", "--stage", "-z")
++	if err != nil {
++		return p.refuse(parent, "cannot inspect the Git index")
++	}
++	knownModules := map[string]bool{}
++	modulesDir := filepath.Join(admin, "modules")
++	for entry := range strings.SplitSeq(entries, "\x00") {
++		meta, name, ok := strings.Cut(entry, "\t")
++		fields := strings.Fields(meta)
++		if !ok || len(fields) != 3 || fields[0] != "160000" {
++			continue
++		}
++		if !filepath.IsLocal(name) {
++			return p.refuse(parent, "invalid submodule path")
++		}
++		child := filepath.Join(parent, name)
++		physical, err := filepath.EvalSymlinks(child)
++		if errors.Is(err, os.ErrNotExist) {
++			continue
++		}
++		if err != nil || child != physical {
++			return p.refuse(child, "submodule path redirects outside its checkout")
++		}
++		_, err = os.Lstat(filepath.Join(child, ".git"))
++		if errors.Is(err, os.ErrNotExist) {
++			files, err := os.ReadDir(child)
++			if err != nil || len(files) > 0 && !p.force {
++				return p.refuse(child, "uninstalled submodule contains local files")
++			}
++			continue
++		}
++		if err != nil {
++			return p.refuse(child, "cannot inspect Git metadata")
++		}
++		paths, err := removalGit(ctx, child, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir")
++		parts := strings.Split(strings.TrimSuffix(paths, "\n"), "\n")
++		if err != nil || len(parts) != 3 || parts[0] != child {
++			return p.refuse(child, "cannot identify child checkout")
++		}
++		childAdmin, err := filepath.EvalSymlinks(parts[1])
++		if err != nil || parts[2] != childAdmin || (childAdmin != filepath.Join(child, ".git") && !removalPathWithin(modulesDir, childAdmin)) {
++			return p.refuse(child, "child Git directory is shared or outside this workspace")
++		}
++		trees, err := removalGit(ctx, child, "worktree", "list", "--porcelain", "-z")
++		if err != nil || (!strings.HasPrefix(trees, "worktree "+child+"\x00") && !strings.HasPrefix(trees, "worktree "+childAdmin+"\x00")) || strings.Contains(trees, "\x00worktree ") {
++			return p.refuse(child, "child repository has another worktree")
++		}
++		p.installed++
++		knownModules[childAdmin] = true
++		if !p.force {
++			if err := p.verifyChild(ctx, child, childAdmin, fields[1]); err != nil {
++				return err
++			}
++		}
++		if err := p.inspect(ctx, child, childAdmin); err != nil {
++			return err
++		}
++		if err := p.inspectObjectDirectories(child, childAdmin); err != nil {
++			return err
++		}
++	}
++	// An absorbed module may survive deinit or removal from the index with
++	// local refs or annex content. Never quietly remove its unverified store.
++	{
++		err := filepath.WalkDir(modulesDir, func(path string, d fs.DirEntry, err error) error {
++			if errors.Is(err, os.ErrNotExist) && path == modulesDir {
++				return nil
++			}
++			if err != nil {
++				return err
++			}
++			if d.IsDir() && knownModules[path] {
++				return filepath.SkipDir
++			}
++			if p.force {
++				// Git may retain absorbed module repositories after deinit. Their
++				// linked-worktree registrations belong to other checkouts.
++				if d.IsDir() && d.Name() == "objects" && filepath.Base(filepath.Dir(path)) == "annex" {
++					if err := p.inspectObjectDirectories(parent, filepath.Dir(filepath.Dir(path))); err != nil {
++						return err
++					}
++					return filepath.SkipDir
++				}
++				if d.IsDir() && d.Name() == "worktrees" {
++					links, err := os.ReadDir(path)
++					if err != nil || len(links) > 0 {
++						return p.refuse(parent, "uninstalled child has other worktree registrations")
++					}
++				}
++			} else if !d.IsDir() {
++				return p.refuse(parent, "unverified local submodule metadata remains")
++			}
++			return nil
++		})
++		if err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++func (p *childRemovalPlan) verifyChild(ctx context.Context, child, admin, expected string) error {
++	head, err := removalGit(ctx, child, "rev-parse", "HEAD")
++	if err != nil || strings.TrimSpace(head) != expected {
++		return p.refuse(child, "checked-out commit differs from the saved submodule")
++	}
++	status, err := removalGit(ctx, child, "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--ignored", "--untracked-files=all", "--ignore-submodules=none")
++	if err != nil || status != "" {
++		return p.refuse(child, "contains unsaved, untracked, or ignored files")
++	}
++	flags, err := removalGit(ctx, child, "ls-files", "-v", "-z")
++	if err != nil {
++		return p.refuse(child, "cannot verify indexed files")
++	}
++	for file := range strings.SplitSeq(flags, "\x00") {
++		if file != "" && file[0] != 'H' {
++			return p.refuse(child, "index has entries excluded from ordinary change detection")
++		}
++	}
++	names, err := removalGit(ctx, child, "remote")
++	if err != nil {
++		return p.refuse(child, "cannot list recovery remotes")
++	}
++	var advertised strings.Builder
++	var contentRemotes []removalRemote
++	for _, name := range strings.Split(strings.TrimSpace(names), "\n") {
++		if name == "" || strings.HasPrefix(name, "-") {
++			continue
++		}
++		raw, err := removalGit(ctx, child, "remote", "get-url", name)
++		if err != nil {
++			continue
++		}
++		store, independent := p.independentGitRemote(ctx, child, strings.TrimSpace(raw))
++		if !independent {
++			// A directory special remote has no Git transport. Check its
++			// actual configured location before counting a copy there.
++			if dir := p.independentDirectoryRemote(ctx, child, name); dir != "" {
++				contentRemotes = append(contentRemotes, removalRemote{name: name, directory: dir})
++			}
++			continue
++		}
++		contentRemotes = append(contentRemotes, removalRemote{name: name, store: store})
++		probe, cancel := context.WithTimeout(ctx, 10*time.Second)
++		refs, err := removalGit(probe, child, "-c", "core.sshCommand=ssh -oBatchMode=yes -oConnectTimeout=8", "-c", "protocol.allow=never", "-c", "protocol.file.allow=always", "-c", "protocol.http.allow=always", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always", "ls-remote", "--refs", name)
++		cancel()
++		if err != nil {
++			continue
++		}
++		for line := range strings.SplitSeq(refs, "\n") {
++			if oid, _, ok := strings.Cut(line, "\t"); ok {
++				fmt.Fprintln(&advertised, oid)
++			}
++		}
++	}
++	if advertised.Len() == 0 {
++		return p.refuse(child, "no independent Git remote confirms the saved history")
++	}
++	// Only advertised commits that exist locally can prove reachability
++	// without fetching. Check all local refs and reflogs in one traversal.
++	cmd := workspaceGitCommand(ctx, child, "cat-file", "--batch-check=%(objectname) %(objecttype)")
++	cmd.Stdin = strings.NewReader(advertised.String())
++	objects, err := procutil.Output(ctx, cmd, "git subprocess capacity")
++	if err != nil {
++		return p.refuse(child, "cannot compare origin history")
++	}
++	var tips strings.Builder
++	for line := range strings.SplitSeq(string(objects), "\n") {
++		oid, kind, ok := strings.Cut(line, " ")
++		if ok && (kind == "commit" || kind == "tag") {
++			fmt.Fprintln(&tips, "^"+oid)
++		}
++	}
++	for {
++		cmd = workspaceGitCommand(ctx, child, "rev-list", "--max-count=1", "--all", "--reflog", "HEAD", "--stdin")
++		cmd.Stdin = strings.NewReader(tips.String())
++		unique, err := procutil.Output(ctx, cmd, "git subprocess capacity")
++		if err != nil {
++			return p.refuse(child, "cannot compare local Git history")
++		}
++		oid := strings.TrimSpace(string(unique))
++		if oid == "" {
++			break
++		}
++		// A local source may have advanced past the submodule's last fetch.
++		// A durable source ref containing this commit protects its ancestry.
++		found := false
++		for _, remote := range contentRemotes {
++			if remote.store == "" {
++				continue
++			}
++			refs, err := removalGit(ctx, remote.store, "for-each-ref", "--count=1", "--format=%(refname)", "--contains", oid)
++			if err == nil && strings.TrimSpace(refs) != "" {
++				found = true
++				break
++			}
++		}
++		if !found {
++			return p.refuse(child, "local commits or reflog history cannot be recovered from verified remotes")
++		}
++		fmt.Fprintln(&tips, "^"+oid)
++	}
++
++	fsck, err := removalGit(ctx, child, "fsck", "--connectivity-only", "--unreachable", "--no-progress")
++	if err != nil || strings.Contains(fsck, "unreachable commit ") || strings.Contains(fsck, "unreachable tag ") {
++		return p.refuse(child, "contains unverified Git objects or unreachable local history")
++	}
++	if _, err := os.Stat(filepath.Join(admin, "annex")); errors.Is(err, os.ErrNotExist) {
++		return nil
++	} else if err != nil {
++		return err
++	}
++	for _, name := range []string{"tmp", "bad", "othertmp"} {
++		entries, err := os.ReadDir(filepath.Join(admin, "annex", name))
++		if !errors.Is(err, os.ErrNotExist) && (err != nil || len(entries) > 0) {
++			return p.refuse(child, "annex contains unfinished or quarantined data")
++		}
++	}
++	keys, err := removalGit(ctx, child, "annex", "findkeys", "--print0")
++	if err != nil {
++		return p.refuse(child, "cannot enumerate resident annex keys")
++	}
++	if keys == "" {
++		return nil
++	}
++	pending := strings.Split(strings.TrimSuffix(keys, "\x00"), "\x00")
++	slices.Sort(pending)
++	pending = slices.Compact(pending)
++	localPaths := (removalRemote{store: child}).localContentPaths(ctx, child, pending)
++	if len(localPaths) != len(pending) {
++		return p.refuse(child, "cannot identify local annex object files")
++	}
++	if p.verifiedObjects == nil {
++		p.verifiedObjects = make(map[string]bool)
++	}
++	for _, path := range localPaths {
++		path, err := filepath.EvalSymlinks(path)
++		if err != nil || !removalPathWithin(filepath.Join(admin, "annex", "objects"), path) {
++			return p.refuse(child, "local annex data is missing or outside its worktree store")
++		}
++		p.verifiedObjects[path] = true
++	}
++	for _, remote := range contentRemotes {
++		probe, cancel := context.WithTimeout(ctx, 30*time.Second)
++		cmd := workspaceGitCommand(probe, child, gitArgsWithoutHooks("-c", "core.sshCommand=ssh -oBatchMode=yes -oConnectTimeout=8", "-c", "annex.ssh-options=-oBatchMode=yes -oConnectTimeout=8", "annex", "checkpresentkey", "--batch", "-z", remote.name)...)
++		cmd.Stdin = strings.NewReader(strings.Join(pending, "\x00") + "\x00")
++		out, err := procutil.Output(probe, cmd, "git subprocess capacity")
++		cancel()
++		answers := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
++		if err != nil || len(answers) != len(pending) {
++			continue
++		}
++		missing := pending[:0]
++		if !strings.Contains(string(out), "1\n") {
++			continue
++		}
++		locations := remote.localContentPaths(ctx, child, pending)
++		for i, answer := range answers {
++			if answer != "1" || locations != nil && (len(locations) != len(pending) || !p.independentPath(locations[i])) {
++				missing = append(missing, pending[i])
++			}
++		}
++		pending = missing
++		if len(pending) == 0 {
++			return nil
++		}
++	}
++	return p.refuse(child, "resident annex data has no verified copy on an independent configured remote")
++}
++
++type removalRemote struct{ name, store, directory string }
++
++// Verify the actual backing paths of local copies. A configured sibling can
++// otherwise resolve to a symlink into the workspace that is about to disappear.
++func (r removalRemote) localContentPaths(ctx context.Context, child string, keys []string) []string {
++	var dir string
++	var args []string
++	switch {
++	case r.store != "":
++		dir = r.store
++		args = []string{"annex", "contentlocation", "--batch", "-z"}
++	case r.directory != "":
++		dir = child
++		args = []string{"annex", "examinekey", "--batch", "-z", "--format", "${hashdirlower}${key}/${key}\n"}
++	default:
++		return nil // HTTP and SSH use git-annex's direct presence check.
++	}
++	cmd := workspaceGitCommand(ctx, dir, gitArgsWithoutHooks(args...)...)
++	cmd.Stdin = strings.NewReader(strings.Join(keys, "\x00") + "\x00")
++	out, err := procutil.Output(ctx, cmd, "git subprocess capacity")
++	if err != nil {
++		return []string{}
++	}
++	paths := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
++	for i, path := range paths {
++		base := dir
++		if r.directory != "" {
++			base = r.directory
++		}
++		if !filepath.IsLocal(path) {
++			paths[i] = ""
++			continue
++		}
++		paths[i] = filepath.Join(base, path)
++	}
++	return paths
++}
++
++// Directory special remotes can hold the only recovery copy even when Git
++// history is hosted separately. Other special remotes need an ownership policy.
++func (p *childRemovalPlan) independentDirectoryRemote(ctx context.Context, child, name string) string {
++	path, err := removalGit(ctx, child, "config", "--path", "--get", "remote."+name+".annex-directory")
++	if err != nil {
++		return ""
++	}
++	path = strings.TrimSpace(path)
++	if !filepath.IsAbs(path) {
++		path = filepath.Join(child, path)
++	}
++	if !p.independentPath(path) {
++		return ""
++	}
++	info, err := removalGit(ctx, child, "annex", "info", "--fast", "--json", name)
++	var details struct {
++		Type, Directory, Encryption, Chunking string
++		Success                               bool
++	}
++	if err != nil || json.Unmarshal([]byte(info), &details) != nil || !details.Success || details.Type != "directory" || details.Encryption != "none" || details.Chunking != "none" {
++		return ""
++	}
++	if !filepath.IsAbs(details.Directory) {
++		details.Directory = filepath.Join(child, details.Directory)
++	}
++	if !p.independentPath(details.Directory) {
++		return ""
++	}
++	return details.Directory
++}
++
++func (p *childRemovalPlan) independentGitRemote(ctx context.Context, child, raw string) (string, bool) {
++	if raw == "" || strings.Contains(raw, "::") {
++		return "", false
++	}
++	if !filepath.IsAbs(raw) {
++		origin, err := url.Parse(raw)
++		if err == nil && (origin.Scheme == "http" || origin.Scheme == "https" || origin.Scheme == "ssh") {
++			return "", origin.Host != ""
++		}
++		if err == nil && origin.Scheme == "file" && (origin.Host == "" || origin.Host == "localhost") {
++			raw = origin.Path
++		} else if host, repo, ok := strings.Cut(raw, ":"); ok && !strings.Contains(host, "/") && host != "" && repo != "" && !strings.Contains(raw, "://") {
++			return "", true
++		} else if strings.Contains(raw, "://") {
++			return "", false
++		} else {
++			raw = filepath.Join(child, raw)
++		}
++	}
++	store, err := removalGit(ctx, raw, "rev-parse", "--path-format=absolute", "--git-common-dir")
++	if err != nil {
++		return "", false
++	}
++	store, err = filepath.EvalSymlinks(strings.TrimSpace(store))
++	if err != nil || !p.independentPath(store) || !p.independentPath(filepath.Join(store, "objects")) {
++		return "", false
++	}
++	if path := filepath.Join(store, "annex", "objects"); !p.independentPath(path) {
++		if _, e := os.Lstat(path); !errors.Is(e, os.ErrNotExist) {
++			return "", false
++		}
++	}
++	_, err = os.Stat(filepath.Join(store, "objects", "info", "alternates"))
++	if !errors.Is(err, os.ErrNotExist) || !p.independentPath(raw) {
++		return "", false
++	}
++	if filepath.Clean(raw) == store && filepath.Base(store) == ".git" {
++		raw = filepath.Dir(store)
++	}
++	return raw, true
++}
++
++// git-annex freezes its object directories. Git cannot unlink files in a
++// frozen directory; only restore owner access on the verified directories.
++// Content files may be hardlinked to other repositories and are never chmod'ed.
++func (p *childRemovalPlan) inspectObjectDirectories(child, admin string) error {
++	objects := filepath.Join(admin, "annex", "objects")
++	canonical, err := filepath.EvalSymlinks(objects)
++	if errors.Is(err, os.ErrNotExist) {
++		return nil
++	}
++	if err != nil || canonical != objects {
++		return p.refuse(child, "annex object store redirects outside this workspace")
++	}
++	return filepath.WalkDir(objects, func(path string, d fs.DirEntry, err error) error {
++		if err != nil {
++			return err
++		}
++		if d.Type()&os.ModeSymlink != 0 {
++			return p.refuse(child, "annex object store contains a symbolic link")
++		}
++		if !d.IsDir() {
++			// findkeys reads annex metadata and may omit physical objects
++			// after a crash or manual transfer. Never discard unverified data.
++			if !p.force && !p.verifiedObjects[path] {
++				return p.refuse(child, "unverified file remains in local annex object storage")
++			}
++			return nil
++		}
++		info, err := d.Info()
++		if err != nil {
++			return err
++		}
++		if info.Mode().Perm()&0700 != 0700 {
++			p.directories = append(p.directories, removalDirectory{path, info})
++		}
++		return nil
++	})
++}
++
++func (p *childRemovalPlan) allowUnlink() error {
++	for _, d := range p.directories {
++		f, err := os.Open(d.path)
++		if err != nil {
++			return err
++		}
++		info, err := f.Stat()
++		if err == nil && (!os.SameFile(d.info, info) || !info.IsDir()) {
++			err = errors.New("annex directory changed during deletion")
++		}
++		if err == nil {
++			err = f.Chmod(info.Mode().Perm() | 0700)
++		}
++		closeErr := f.Close()
++		if err != nil {
++			return err
++		}
++		if closeErr != nil {
++			return closeErr
++		}
++	}
++	return nil
++}
+diff --git a/internal/workspace/manager.go b/internal/workspace/manager.go
+index f4fd172..36be310 100644
+--- a/internal/workspace/manager.go
++++ b/internal/workspace/manager.go
+@@ -1540,13 +1540,19 @@ func (m *Manager) SetupWithOptions(
+ 		remote = gitSetupDir.remote
+ 	}
+ 	nextStage("finalize")
+-	if managedClone {
+-		err := m.withRepoLockForGitDir(ctx, commonDir, func(*worktree.Scope) error {
+-			return enableManagedCloneWorktreeConfig(ctx, commonDir)
+-		})
+-		if err != nil {
+-			return m.failSetup(ctx, ws.ID, workspaceSetupStageWorktree, err)
++	if err := m.withRepoLockForGitDir(ctx, commonDir, func(scope *worktree.Scope) error {
++		if managedClone {
++			if err := enableManagedCloneWorktreeConfig(ctx, commonDir); err != nil {
++				return err
++			}
+ 		}
++		// A warm spare may have been populated after kwt created its empty
++		// checkout. Materialize local content after the final branch is set.
++		return scope.WithIdentity(ctx, ws.WorktreePath, workspaceIdentity(ws), func(scope *worktree.Scope) error {
++			return scope.PrepareAnnexCheckout(ctx, ws.WorktreePath)
++		})
++	}); err != nil {
++		return m.failSetup(ctx, ws.ID, workspaceSetupStageWorktree, err)
+ 	}
+ 	if err := m.configureExecutionWorktree(ctx, ws.WorktreePath, remote, ws.ProjectID != ""); err != nil {
+ 		return m.failSetup(ctx, ws.ID, workspaceSetupStageWorktree, err)
+@@ -3593,6 +3599,8 @@ func (m *Manager) Delete(
+ 	ctx context.Context, id string, force bool,
+ 	beforeDestructive func(context.Context) error,
+ ) (dirty []string, err error) {
++	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
++	defer cancel()
+ 	ws, err := m.db.GetWorkspace(ctx, id)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("get workspace: %w", err)
+@@ -3614,10 +3622,10 @@ func (m *Manager) Delete(
+ 		if len(files) > 0 {
+ 			return files, nil
+ 		}
+-		if checkErr == nil && !workspaceRequiresExistingDirectory(ws) {
+-			if err := m.checkManagedRemoval(ctx, ws); err != nil {
+-				return nil, err
+-			}
++	}
++	if !ws.ExternalWorktree && !workspaceRequiresExistingDirectory(ws) && !m.rexCheckoutRolledBack(ctx, ws) {
++		if err := m.checkManagedRemoval(ctx, ws, force); err != nil {
++			return nil, err
+ 		}
+ 	}
+ 
+@@ -3777,9 +3785,34 @@ func (m *Manager) markRetryStarted(
+ 	)
+ }
+ 
++// PrepareWorkspaceOpen upgrades a ready, marked checkout on explicit use.
++// Runtime inventory polls never initialize worktrees or retrieve annex data.
++func (m *Manager) PrepareWorkspaceOpen(ctx context.Context, ws *Workspace) error {
++	if ws.Status != "ready" || ws.ExternalWorktree || workspaceRequiresExistingDirectory(ws) || ws.WorktreePath == "" {
++		return nil
++	}
++	common, err := worktreeCommonGitDir(ctx, ws.WorktreePath)
++	if err != nil {
++		return nil
++	} // The runtime also supports missing directories pending recovery.
++	state, err := m.observeWorkspaceRegistration(ctx, common, ws.WorktreePath)
++	if err != nil {
++		return err
++	}
++	if !state.Live || state.Symlink || state.Identity != ws.ID {
++		return nil
++	}
++	err = m.withRepoLockForGitDir(ctx, common, func(scope *worktree.Scope) error {
++		return scope.WithIdentity(ctx, ws.WorktreePath, workspaceIdentity(ws), func(scope *worktree.Scope) error {
++			return scope.PrepareAnnexCheckout(ctx, ws.WorktreePath)
++		})
++	})
++	return err
++}
++
+ // checkManagedRemoval uses kwt's native removal preflight before stopping any
+ // runtime. An unclaimed removal leaves the checkout and registration intact.
+-func (m *Manager) checkManagedRemoval(ctx context.Context, ws *Workspace) error {
++func (m *Manager) checkManagedRemoval(ctx context.Context, ws *Workspace, force bool) error {
+ 	gitDir, owned, err := m.workspaceCleanupGitDir(ctx, ws)
+ 	if err != nil || !owned {
+ 		return err
+@@ -3789,12 +3822,7 @@ func (m *Manager) checkManagedRemoval(ctx context.Context, ws *Workspace) error
+ 		if err != nil || !state.Live || state.Symlink {
+ 			return err
+ 		}
+-		_, err = scope.Remove(ctx, worktree.RemovalRequest{
+-			Path: ws.WorktreePath, Authority: worktree.ExactRegisteredPath,
+-			Claim: func(context.Context, func() error, func() (worktree.RemovalResult, error)) (bool, error) {
+-				return false, nil
+-			},
+-		})
++		_, _, err = planWorkspaceRemoval(ctx, scope, ws, state, force)
+ 		return err
+ 	})
+ }
+@@ -3848,10 +3876,15 @@ func (m *Manager) cleanupWorkspaceArtifactsForDeleteLocked(
+ 		return nil
+ 	}
+ 	if state.Live {
+-		result, err := scope.Remove(ctx, worktree.RemovalRequest{
+-			Path: ws.WorktreePath, Force: force, Authority: worktree.ExactRegisteredPath,
+-			Branches: workspaceRemovalBranches(ws, ws.WorkspaceBranch),
+-		})
++		req, plan, err := planWorkspaceRemoval(ctx, scope, ws, state, force)
++		if err != nil {
++			return err
++		}
++		req.Branches = workspaceRemovalBranches(ws, ws.WorkspaceBranch)
++		if err := plan.allowUnlink(); err != nil {
++			return err
++		}
++		result, err := scope.Remove(ctx, req)
+ 		if condition, ok := errors.AsType[*worktree.ConditionError](err); ok && condition.Reason == worktree.ReasonLocked {
+ 			unlock := shellquote.Join("git", "worktree", "unlock", ws.WorktreePath)
+ 			return fmt.Errorf("git has locked the worktree at %s; run `%s` and delete again: %w", ws.WorktreePath, unlock, err)
+diff --git a/internal/workspace/manager_test.go b/internal/workspace/manager_test.go
+index 0d1209e..f1232e8 100644
+--- a/internal/workspace/manager_test.go
++++ b/internal/workspace/manager_test.go
+@@ -8330,7 +8330,7 @@ func TestManagedIssueAnnexCloneStartsWithoutPayload(t *testing.T) {
+ 		require.NoError(t, err)
+ 	})
+ 	runWorkspaceTestGit(t, source, "commit", "-m", "Save measurement")
+-	runWorkspaceTestGit(t, source, "push", remote, "HEAD:refs/heads/main")
++	runWorkspaceTestGit(t, source, "push", remote, "HEAD:refs/heads/main", "refs/heads/git-annex:refs/heads/git-annex")
+ 	runWorkspaceTestGit(t, remote, "update-server-info")
+ 	repoID := seedRepo(t, database, host, "acme", "widget")
+ 	require.NoError(t, database.UpdateRepoProviderObservation(ctx, repoID, db.RepoProviderMetadata{
+@@ -8353,10 +8353,10 @@ func TestManagedIssueAnnexCloneStartsWithoutPayload(t *testing.T) {
+ 	require.Contains(t, link, "annex/objects/")
+ 	_, err = os.ReadFile(payload)
+ 	require.Error(t, err)
+-	runWorkspaceTestGit(t, ws.WorktreePath, "config", "--local", "annex.private", "true")
++	require.Equal(t, "true", strings.TrimSpace(string(runWorkspaceTestGit(t, ws.WorktreePath, "config", "--local", "--bool", "--get", "annex.private"))))
++	require.NotEmpty(t, strings.TrimSpace(string(runWorkspaceTestGit(t, ws.WorktreePath, "config", "--local", "--get", "annex.uuid"))))
+ 	runWorkspaceTestGit(t, ws.WorktreePath, "config", "--local", "user.name", "Fixture")
+ 	runWorkspaceTestGit(t, ws.WorktreePath, "config", "--local", "user.email", "fixture@example.invalid")
+-	runWorkspaceTestGit(t, ws.WorktreePath, "annex", "init", "--no-autoenable")
+ 	_, err = os.ReadFile(payload)
+ 	require.ErrorIs(t, err, os.ErrNotExist)
+ 	runWorkspaceTestGit(t, ws.WorktreePath, "remote", "add", "content-source", source)
+@@ -8370,3 +8370,31 @@ func TestManagedIssueAnnexCloneStartsWithoutPayload(t *testing.T) {
+ 	require.NoError(t, err)
+ 	require.Equal(t, "measurement", string(actual))
+ }
++
++func TestManagedChildRemovalHTTPHistoryAndSharedWorktree(t *testing.T) {
++	ctx := t.Context()
++	_, _, host := setupHTTPWorktreeBaseForWorkspaceGitTest(t, "feature/source")
++	root := t.TempDir()
++	runWorkspaceTestGit(t, root, "init", "-q", "--initial-branch=main", ".")
++	runWorkspaceTestGit(t, root, "submodule", "add", "http://"+host+"/acme/widget.git", "child")
++	gitDir := filepath.Join(root, ".git")
++	physicalRoot, err := filepath.EvalSymlinks(root)
++	require.NoError(t, err)
++	plan := &childRemovalPlan{root: physicalRoot, registration: filepath.Join(physicalRoot, ".git")}
++	require.NoError(t, plan.inspect(ctx, physicalRoot, plan.registration))
++	require.Equal(t, 1, plan.installed)
++
++	child := filepath.Join(root, "child")
++	sibling := filepath.Join(t.TempDir(), "independent-worktree")
++	runWorkspaceTestGit(t, child, "worktree", "add", "--detach", sibling, "HEAD")
++	for _, force := range []bool{false, true} {
++		plan.force = force
++		require.ErrorContains(t, plan.inspect(ctx, physicalRoot, plan.registration), "another worktree")
++		require.FileExists(t, filepath.Join(sibling, "base.txt"))
++	}
++	runWorkspaceTestGit(t, child, "worktree", "remove", sibling)
++	runWorkspaceTestGit(t, root, "submodule", "deinit", "--force", "child")
++	plan.force = false
++	require.ErrorContains(t, plan.inspect(ctx, physicalRoot, plan.registration), "unverified local submodule metadata")
++	require.DirExists(t, filepath.Join(gitDir, "modules", "child"))
++}

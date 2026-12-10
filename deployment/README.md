@@ -27,10 +27,11 @@ Read the relevant file or use DataLad's content reporting when you need to know 
 **Start another task or resume the current one.** A new linked checkout is independent.
 It shares Git history with the main repository and, for a local initialized annex, can read content already in the shared annex store.
 The patched kwt prepares that access before it opens the checkout.
-A payload that is absent needs an available source.
-If an existing branch recorded its annex file in unlocked form, kwt’s initial checkout can show the pointer text.
-After reviewing that path, run `git -c 'filter.annex.process=git-annex filter-process' annex fix -- path/to/file` to materialize its resident bytes.
-The replay checked the file contents, index and clean status after this command.
+Locked annex files point to the shared data.
+Unlocked files let you edit those bytes directly.
+When kwt opens a task branch, it prepares both forms and enables the installed git-annex filter.
+Even on a saved branch, a locally available unlocked file opens with its actual contents.
+A fresh managed clone initializes its own private annex and waits for you to request missing content.
 Resume the existing workspace to continue an uncommitted edit or an existing terminal.
 
 **Work in the child revision the project specifies.** A DataLad subdataset is a Git submodule.
@@ -39,7 +40,8 @@ A private source may hold a file without advertising its location.
 You can request it with `datalad get -s origin <path>`.
 Verify that the file opens before starting analysis.
 In a fixture where that origin also lacked the bytes, DataLad 1.8.0 returned success for this command despite the missing file.
-An unqualified `datalad get <path>` reported the missing content correctly.
+The same request without `-s origin` correctly returned an error.
+We reproduced the false success with upstream DataLad in an ordinary clone outside Kenn.
 
 ~~~sh
 datalad get -n child
@@ -50,25 +52,54 @@ datalad save -m "Record the updated measurement dataset" child
 git status --short
 ~~~
 
-For an unlocked annex file in a kwt checkout of an existing branch, use `datalad save` to record changes. kwt disables Git filters when it checks out an existing branch for review.
-Those filters stay disabled after `kwt open`.
-Plain `git add` in that state can stage the file's full contents in Git.
-The fixture verified that `datalad save` stored the edited bytes in the annex and committed the new key.
+For an unlocked annex file, ordinary `git add` now stores the edited contents in the annex and stages the new reference in Git.
+You can also use `datalad save`.
+Open a checkout made with the previous personal build once through `kwt open` to apply the same setup.
+The migration test preserved edits staged in the Git index and further edits made in the working directory.
 
 **Review code and retain data at the right level.** Review the parent commit to check which child revision it selects.
 Start a separate RoboRev review inside the child for the change between its old and new revisions.
 Retrieve a locked annex report first, then attach its checkout filename through Kata.
-The Docbank standalone CLI skips symlinks during import.
-The replay includes a single-file importer for the saved annex object.
+Docbank skips symlinks when importing a directory.
+For a standalone import, fetch the document you selected, copy it with `cp -L` into a staging directory, then import the regular file.
 [Commands and observed results](../experiments/kenn-lifecycle/documents-and-reviews.md)
 
 **Move a workspace only when its location must change.** From the main checkout, run `git worktree move -- "$old" "$new"` and then `kenn-register-worktree "$new"` for a registered Forge project.
 Refresh Ghosthub.
 If a supported move was interrupted after the directory moved and the old path is vacant, run `git worktree repair "$new"` and verify its branch, contents and session.
-Git refuses an in-place move with a populated submodule.
-A second checkout is appropriate when you actually want a second task based on saved work.
+Git itself refuses an in-place move with a populated submodule, including an ordinary Git child.
+The annex move patch retains upstream's check.
+In a disposable ordinary Git repository, moving the directory one level deeper and repairing the parent left the child's relative Git metadata path pointing to the wrong directory.
+A recursive move feature would need to update those paths and preserve child state through an interrupted move.
+[Plain Git reproducer](../experiments/kenn-lifecycle/submodule-move.sh) · [Git worktree documentation](https://git-scm.com/docs/git-worktree#_bugs) A second checkout is appropriate when you actually want a second task based on saved work.
 It leaves the original directory, unsaved child edits and terminal in place.
-For retirement, save your work and use ordinary removal, resolving any refusal in the existing checkout.
+## Delete a finished workspace
+
+When you choose **Delete workspace** in Forge, you are retiring the task checkout that Forge created.
+Its source repository, other checkouts and their files stay where they are.
+Forge stops the workspace’s terminal sessions and removes its directory, including installed child checkouts.
+For a checkout that you registered as external, Forge removes the workspace record and closes its sessions while leaving your directory in place.
+
+Forge can also delete the local branch it created for the workspace.
+An ordinary Git commit saves your change on that branch, so merge it or push it first if the branch is its only name.
+This behavior comes from the official Forge cleanup code and also applies to plain Git projects.
+[Forge cleanup implementation](https://github.com/kenn-io/forge/blob/81d62533e831950e0f2fd824a74daf3811eb9e5e/internal/workspace/manager.go)
+
+In the personal build, normal Delete checks the installed children before it closes the shell.
+It looks for edits, local-only commits and annex files whose only confirmed copy is about to go away.
+A refusal at this check leaves the checkout and terminal open.
+Forge checks again before removing the files in case another process changed them.
+**Force delete workspace** is the separate choice for discarding local work.
+
+Git history and data can live in different places.
+The browser test verified the child's commits at a Git source and its bytes on a separate directory special remote.
+The Delete check currently recognizes ordinary Git remotes and verified directory special remotes.
+A project whose only data copy is on another kind of special remote can still use the workspace, but normal Delete may refuse because it cannot confirm that copy.
+
+Ghosthub’s **Remove Worktree** and ordinary `git worktree remove` operate on the linked checkout.
+They preserve its branch.
+Both still refuse ordinary removal of a checkout containing an installed submodule.
+The recursive Delete described above is a Forge action.
 
 ## Rebuild the fleet
 
@@ -101,7 +132,7 @@ Set `forge_binary` to the built Mac binary and `services` to the existing direct
 Run as the user who owns the enrolled spoke.
 
 ~~~sh
-python3 deployment/forge-macos.py --binary "$forge_binary" --storage "$services/forge-mac"
+python3 deployment/forge-macos.py --binary "$forge_binary" --storage "$services/forge-mac" --startup-timeout 900
 install -m 755 deployment/register-worktree.py "$HOME/.local/bin/kenn-register-worktree"
 install -m 755 deployment/kenn-forge-macos "$HOME/.local/bin/kenn-forge"
 python3 deployment/install-release.py roborev --cache results/local/downloads
@@ -110,6 +141,10 @@ install -m 755 deployment/docbank-web.py "$HOME/.local/bin/kenn-docbank-web"
 ~~~
 
 The spoke installer backs up the existing database and launch configuration, preserves its enrollment, checks the work disk, relocates its managed Git storage and retires the earlier isolated service.
+A rebuilt Forge executable can trigger a new macOS request to access removable volumes.
+Choose **Allow** for kenn-forge when installing on this Mac.
+Until it has access to work-code, Forge can listen on its port while reporting that it is still starting.
+The installer waits for the new version to report healthy and restores its backup if startup times out.
 Use the normal Kata CLI with a catalog entry for the Debian daemon and your own authenticated account.
 The Mac registers worktrees against this same spoke.
 

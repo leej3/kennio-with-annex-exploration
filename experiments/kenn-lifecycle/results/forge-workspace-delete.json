@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-10",
+  "platform": "macOS arm64",
+  "forge": "4d6ec428-annex.9",
+  "revision": "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab",
+  "kwt_revision": "cc178d9a1517127648829f81f8e4639b91130bb6",
+  "git_annex": "10.20261208-g7e446223425fe14533eeaabfb99a449e8ef52ecb",
+  "macos_binary_sha256": "683a830a7775d9989345a3aafb773a35625f8a4c5fe58b064de4010397e1e54c",
+  "candidate_patches": {
+    "forge-managed-workspace-delete.patch": "bdf39f239f1a79a47a2b066ce8762157902e4f0717acee3514eb9d9007091e9d",
+    "kwt-annex-create.patch": "749e1fb3eeca87cda2ac6580978a90e396d2437155273362b04eacabb61ce35e"
+  },
+  "isolated_new_workspace_browser": [
+    {
+      "workspace_branch_removed": true,
+      "explicit_force_removed_dirty_child": true,
+      "normal_delete_removed_workspace_and_installed_child": true,
+      "original_sources_intact": true,
+      "source": "dataset",
+      "resident_bytes_before_first_annex_command": true,
+      "browser_terminal_cwd_matches_checkout": true,
+      "child_initially_uninstalled": true,
+      "explicit_private_child_get": true,
+      "normal_delete_preserved_ignored_file": true,
+      "refusals_preserved_child_and_sessions": true,
+      "ordinary_edit_staged_annex_pointer": true,
+      "explicit_open_materialized_older_unlocked_pointer": true,
+      "separate_directory_content_sibling_verified": true,
+      "clean_unpushed_parent_tip_no_remaining_branch": true,
+      "unlogged_physical_annex_object_preserved": true,
+      "sole_annex_copy_refused": true,
+      "unreachable_origin_refused": true
+    },
+    {
+      "workspace_branch_removed": true,
+      "explicit_force_removed_dirty_child": true,
+      "normal_delete_removed_workspace_and_installed_child": true,
+      "original_sources_intact": true,
+      "source": "plain",
+      "resident_bytes_before_first_annex_command": true,
+      "browser_terminal_cwd_matches_checkout": true
+    }
+  ],
+  "provider_managed_issue": {
+    "http_git_clone": "passed",
+    "private_annex_initialized_from_metadata_branch": true,
+    "absent_content_before_transfer": true,
+    "separate_content_source_retrieval": "passed"
+  },
+  "native_removal_checks": [
+    "live HTTP Git refs confirmed clean child history",
+    "two registered worktrees in the child blocked ordinary and force removal",
+    "unverified metadata after child deinitialization blocked ordinary removal"
+  ],
+  "git_and_annex_remotes": {
+    "ordinary_git": "local and HTTP directly exercised; SSH and HTTPS use the same noninteractive Git transport",
+    "separate_content_sibling": "enabled and verified unencrypted, unchunked git-annex directory special remote",
+    "unverified_remote": "normal deletion refused",
+    "number_of_external_subprocesses": "annex keys are verified in batches per remote",
+    "deadline_seconds": 120
+  },
+  "terminal_views": {
+    "native_frontend_unit_tests": 375,
+    "passed": true,
+    "ordinary_poll_performs_checkout_preparation": false
+  },
+  "release_database_upgrade": {
+    "release_session_after_upgrade": "same running pane before and after one-time owner confirmation",
+    "unconfirmed_legacy_runtime_status": 409,
+    "original_record_after_explicit_registration": "same ID at moved path",
+    "runtime_after_reload": "same running session and tmux pane",
+    "annex_payload_preserved": true
+  },
+  "enrolled_spoke": {
+    "status": "awaiting macOS removable-volume access"
+  }
+}

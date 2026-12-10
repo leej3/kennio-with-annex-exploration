@@ -78,7 +78,7 @@ test("Follow a moved annex worktree and its live Forge session", async ({ page, 
   const forge = candidate ? resolve(candidate) : release;
   const version = run(forge, ["version"]);
   expect(version).toContain(forgeRevision);
-  if (candidate) expect(version).toContain("annex.8");
+  if (candidate) expect(version).toContain("annex.9");
 
   const port = await loopbackPort();
   const baseURL = "http://127.0.0.1:" + port;

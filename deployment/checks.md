@@ -8,15 +8,19 @@ Service checks used the enrolled Mac spoke, the Debian hub, the central Kata tas
 
 | Entry point | What was checked |
 | --- | --- |
-| Forge hub and Mac spoke | Both HTTPS origins served `4d6ec428-annex.8`. An authenticated hub snapshot reported both hosts reachable. The selected default execution target was the Mac. A one-use browser handoff opened the Mac workspace page and its **New workspace** action. The Debian provider catalog retained four repositories. The original DANDI PR workspace stayed ready after its old agent and shell were stopped. |
-| Local Forge project | The enrolled spoke registered the research project with its GitHub origin even though the hub does not sync it. The Mac project picker includes **Kennio reproducibility** alongside the existing DANDI project. In the ordinary **New workspace** flow both the plain Git and private dataset controls opened a browser terminal on the work disk. The parent payload opened immediately, the child was installed on request, and an ordinary deletion returned HTTP 409 while the populated child and its live shell survived. The old isolated port 8093 and its login job were retired. [Browser replay](../experiments/kenn-lifecycle/forge-create.spec.mjs) |
-| Ghosthub and kwt | The ordinary Mac app and both existing CLI locations use the same helper. Replacement preserved the ordinary project registry. A native **New Worktree** test opened a terminal in a private dataset and read a resident payload without a preparatory DataLad command. [Native replay and results](../experiments/kenn-lifecycle/ghosthub/) |
+| Forge hub and Mac spoke | The enrolled Debian hub serves `4d6ec428-annex.9`. The Mac spoke requires macOS approval for the replacement executable to read the work disk before the fleet handoff can be verified. The [last successful two-host check](https://github.com/leej3/kennio-with-annex-exploration/blob/68fb15ae2caecce9ac8a6b9dff320722295bd98c/deployment/checks.md) used the preceding build. |
+| Local Forge project | The enrolled spoke registered the research project with its GitHub origin even though the hub does not sync it. The Mac project picker includes **Kennio reproducibility** alongside the existing DANDI project. In the isolated .9 **New workspace** test both the plain Git and private dataset controls opened a browser terminal on the work disk. The unlocked parent file opened immediately and an edit staged a new annex key. Normal Delete removed the checkout and its clean installed children, preserved the source repositories and removed the Forge-created branch. A sole annex copy, an unsaved child file and a child-only commit each triggered a refusal with the shell still open. Explicit Force Delete discarded a synthetic unsaved child file. The old isolated port 8093 and its login job were retired. [Browser replay](../experiments/kenn-lifecycle/forge-create.spec.mjs) |
+| Ghosthub and kwt | The ordinary Mac app and both existing CLI locations use the same helper. Replacement preserved the ordinary project registry. Native **New Worktree** tests created a new branch and opened a saved branch. Both opened a terminal, read resident locked and unlocked files, and staged a new annex key with plain `git add`. [Native replay and results](../experiments/kenn-lifecycle/ghosthub/) |
 | Git, DataLad and git-annex | Bash and zsh login shells selected the workstation Git. The December annex resolved a populated submodule's own repository without environment overrides. The September binary failed at the same step. The move/repair replay retained the original payload and branch and refused unsafe removal. [Upstream regression](../experiments/kenn-lifecycle/submodule-annex-info.sh) · [lifecycle result](../experiments/kenn-lifecycle/results/workstation-lifecycle.json) |
 | RoboRev | The installed daemon finished a Codex review of a synthetic locked annex file from a linked checkout. The reviewer read its 39 bytes. The authenticated Mac Forge dashboard API reported RoboRev 0.78.0 available and the job done. A separate review of an installed submodule exposed its file changes. [Review procedure](../experiments/kenn-lifecycle/documents-and-reviews.md#roborev) |
 | Kata and Docbank | The ordinary Mac Kata CLI found **Kenn workflow migration** on Debian. It uploaded an annex-backed copy of the December lifecycle result to the compatibility task and downloaded the attachment. All 757 bytes compared equal, SHA-256 `63d363705c72a1f87fadddef9f5d25b12d4ad5b65ae4f139cd32ffdbb7181a0e`. The Debian `docbank` CLI listed the same service vault and Kata folder. |
 
 The hub’s repository picker listed its four synced repositories.
 On the Mac, the same picker included the locally registered research project.
+
+In the private Delete fixture, the child’s Git history was available from a normal repository while its data was available only from a verified directory special remote.
+Deletion succeeded with the two sources in those separate roles.
+When an additional object was present on disk without an annex location record, normal Delete preserved it.
 
 The provider-issue regression started with a managed Git clone and no data, then retrieved an annex file from its private content source.
 Migration tests preserved an existing checkout and its unsaved file, and left an unrelated repository that occupied a stale path untouched.
@@ -25,10 +29,10 @@ A separate native Forge test for recovering a stale Git reference lock failed on
 It failed both before and after applying the workspace changes.
 [Provider regression](../experiments/kenn-lifecycle/candidates/forge-managed-clone-annex.patch)
 
-The installed Forge executables came from the same source revision and overlays.
-SHA-256 of the Mac arm64 binary was `dc4f6ecbd44c59440c40eb41d55fb4e0ed9284fac378cfc0a8d3fe58ccd6795f`.
-SHA-256 of the Debian amd64 binary was `b129417a55cc8fcdf3fba377a908de0f4e3e0422d03436cf346ba144eaa51ef5`.
-[Live workspace observations](../experiments/kenn-lifecycle/results/forge-fleet-workspaces.json)
+The two .9 Forge executables were built from the same source revision and overlays.
+SHA-256 of the Mac arm64 binary was `683a830a7775d9989345a3aafb773a35625f8a4c5fe58b064de4010397e1e54c`.
+SHA-256 of the Debian amd64 binary was `afd0f931550dc9d8e3f063d45f2acff7eb23e81001533f643f4bc3c8036ded05`.
+[.9 workspace observations and enrolled Mac status](../experiments/kenn-lifecycle/results/forge-workspace-delete.json)
 
 ## Reproduce a result
 
@@ -37,15 +41,18 @@ The older September control is in [the original deployment record](https://githu
 
 ~~~sh
 sh experiments/kenn-lifecycle/submodule-annex-info.sh
+pixi run --locked sh experiments/kenn-lifecycle/submodule-move.sh
 pixi run --locked python experiments/kenn-lifecycle/reproduce.py \
     --git "$HOME/.local/bin/git" --patched --repair
 ~~~
 
 The [comparative replay](../experiments/kenn-lifecycle/scientific-workflows.py) exercises new and saved branches, working directories in tmux, explicit child installation, saving, clean and protected removal, and retrieval from an independent clone.
+It also checks the first read of a committed unlocked file, ordinary `git add`, opening an older checkout with both staged and unstaged changes, and fetching missing data in one checkout before reopening another.
 [Results for both repository types](../experiments/kenn-lifecycle/results/scientific-workflows.json)
 
 The [native suites](../experiments/kenn-lifecycle/candidates/README.md) cover Git, kwt, Forge and Ghosthub.
-Earlier Git runs passed 37 move and removal cases, 29 repair cases and 10 submodule cases, with one pre-existing expected failure in the submodule suite.
+The Git replay passed 37 move and removal cases and 29 repair cases.
+The submodule suite passed 10 cases and reported its pre-existing expected failure for checking out a submodule immediately after `git worktree add`.
 A [Forge browser replay](../experiments/kenn-lifecycle/results/forge-personal-browser.json) verified that re-registering a relocated private checkout kept its pane and process.
 The [database upgrade replay](../experiments/kenn-lifecycle/results/forge-personal-upgrade.json) exercised legacy worktree identity.
 
