@@ -1,69 +1,198 @@
-"""Install the tested worktree build in a separate Mac Forge profile."""
+#!/usr/bin/env python3
+"""Upgrade an enrolled macOS Forge spoke and move its managed Git storage."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import plistlib
 import shutil
+import sqlite3
+import stat
 import subprocess
 import tempfile
+import time
+from urllib.request import urlopen
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def loaded(label):
+    return subprocess.run(["launchctl", "print", f"{domain}/{label}"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def bootstrap(path):
+    # On macOS, bootout can return while launchd is still retiring its label.
+    for attempt in range(25):
+        result = subprocess.run(["launchctl", "bootstrap", domain, path], capture_output=True)
+        if result.returncode == 0:
+            return
+        if result.returncode != 5 or attempt == 24:
+            raise RuntimeError(result.stderr.decode().strip())
+        time.sleep(0.5)
+
+
+def inventory(tree):
+    entries = {}
+    for path in tree.rglob("*"):
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
+            value = os.readlink(path)
+        elif stat.S_ISREG(mode):
+            with path.open("rb") as src:
+                value = hashlib.file_digest(src, "sha256").hexdigest()
+        elif stat.S_ISDIR(mode):
+            value = None
+        else:
+            raise ValueError(f"unexpected special file: {path}")
+        entries[str(path.relative_to(tree))] = (mode, value)
+    return entries
+
+
+def backup_database(path, backup):
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as source:
+        temporary = backup.with_suffix(".partial")
+        with sqlite3.connect(temporary) as dest:
+            source.backup(dest)
+            if dest.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise ValueError(f"incomplete database backup: {backup}")
+        os.replace(temporary, backup)
+
+
+def atomic_copy(source, dest):
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as out:
+        temp = Path(out.name)
+    try:
+        shutil.copy2(source, temp)
+        os.replace(temp, dest)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def attach_storage(name):
+    old, new = state / name, storage / name
+    if old.is_symlink() and old.resolve(strict=True) == new:
+        return
+    if old.is_symlink() or new.exists():
+        raise ValueError(f"inspect existing storage before migration: {old}, {new}")
+    if old.exists():
+        staged = backup / (name + ".copy")
+        shutil.copytree(old, staged, symlinks=True)
+        if inventory(old) != inventory(staged):
+            raise ValueError(f"copy verification failed: {staged}")
+        staged.rename(new)
+        old.rename(local_backup / name)
+    else:
+        new.mkdir(mode=0o700)
+    old.symlink_to(new, target_is_directory=True)
+
 
 p = argparse.ArgumentParser(description=__doc__)
-p.add_argument("--binary", required=True, type=Path, help="build-forge.sh output")
-p.add_argument("--state", required=True, type=Path, help="new or existing profile on the work disk")
-p.add_argument("--kata-home", required=True, type=Path, help="existing Forge service's Kata catalog")
+p.add_argument("--binary", type=Path, required=True)
+p.add_argument("--storage", type=Path, required=True, help="external parent for clones and worktrees")
+p.add_argument("--label", default="com.kenn.pilot.forge-mac")
+p.add_argument("--retire-label", default="com.kenn.personal.forge-annex")
+p.add_argument("--port", type=int, default=8092)
 args = p.parse_args()
+os.umask(0o077)
 home = Path.home()
-prefix = home / ".local/opt/kenn/compat"
-state = args.state.resolve()
-catalog = args.kata_home.resolve()
-if not (catalog / "config.toml").is_file() or not state.parent.is_dir():
-    p.error("check the Kata catalog and mounted profile parent")
-if not (prefix / "bin/git").is_file():
-    p.error("install the scoped Git first")
-version = subprocess.check_output([args.binary.resolve(), "version"], text=True)
-if "4d6ec428-annex.2" not in version:
-    p.error("expected the patched Forge build")
-state.mkdir(mode=0o700, exist_ok=True)
-binary = prefix / "bin/kenn-forge"
-if binary.exists() and binary.read_bytes() != args.binary.read_bytes():
-    p.error("existing Forge binary differs; unload the launch agent and move the old binary aside before retrying")
-if not binary.exists():
-    with tempfile.NamedTemporaryFile(dir=binary.parent, delete=False) as out:
-        with args.binary.open("rb") as src:
-            shutil.copyfileobj(src, out)
-    os.chmod(out.name, 0o755)
-    os.replace(out.name, binary)
-config = state / "config.toml"
-if not config.exists():
-    config.write_text('host = "127.0.0.1"\nport = 8093\ndata_dir = ' + json.dumps(str(state)) +
-                      '\n[mcp]\nenabled = false\n[tmux]\ncommand = ["tmux", "-L", "kenn-forge-annex"]\n'
-                      '[roborev]\nendpoint = "http://127.0.0.1:7373"\n')
-    config.chmod(0o600)
-tools_path = ":".join(map(str, [prefix / "bin", home / ".local/bin", "/opt/homebrew/bin",
-                               "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin"]))
-label = "com.kenn.personal.forge-annex"
-plist = home / "Library/LaunchAgents" / (label + ".plist")
-settings = {
-    "Label": label,
-    "ProgramArguments": ["/bin/sh", "-c", 'test -f "$1" || exit 1; shift; exec "$@"',
-                         "forge-annex", str(config), str(binary), "serve",
-                         "--config", str(config), "--disable-sync"],
-    "EnvironmentVariables": {"PATH": tools_path, "KATA_HOME": str(catalog),
-                             "KENN_FORGE_HOME": str(state), "KWT_HOME": str(state / "kwt")},
-    "RunAtLoad": True, "KeepAlive": {"SuccessfulExit": False}, "ThrottleInterval": 30,
-    "Umask": 0o077,
-    "StandardOutPath": str(home / "Library/Logs" / (label + ".log")),
-    "StandardErrorPath": str(home / "Library/Logs" / (label + ".log")),
-}
-if plist.exists() and plistlib.loads(plist.read_bytes()) != settings:
-    p.error(f"existing launch agent differs: {plist}")
-if not plist.exists():
-    plist.parent.mkdir(parents=True, exist_ok=True)
-    plist.write_bytes(plistlib.dumps(settings))
-    plist.chmod(0o600)
 domain = f"gui/{os.getuid()}"
-if subprocess.run(["launchctl", "print", f"{domain}/{label}"],
-                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
-    subprocess.run(["launchctl", "bootstrap", domain, plist], check=True)
-print("Forge annex profile: http://127.0.0.1:8093/workspaces")
+agents = home / "Library/LaunchAgents"
+plist = agents / (args.label + ".plist")
+old_plist = plist.read_bytes()
+job = plistlib.loads(old_plist)
+state = Path(job["EnvironmentVariables"]["KENN_FORGE_HOME"]).resolve(strict=True)
+storage = args.storage.resolve()
+mount = storage.parent
+while not mount.is_mount():
+    mount = mount.parent
+if mount == Path("/"):
+    p.error("mount the external work disk before selecting storage")
+disk = plistlib.loads(run("diskutil", "info", "-plist", mount, capture_output=True).stdout)
+uuid = disk["VolumeUUID"]
+if mount != Path("/Volumes/work-code") or uuid.upper() != "36E7473D-5A8C-412B-9429-6787A94E4CAA":
+    p.error("work-code volume UUID mismatch")
+if not storage.parent.is_dir() or not (state / "forge.db").is_file():
+    p.error("missing work disk service directory or enrolled spoke database")
+storage.mkdir(mode=0o700, exist_ok=True)
+binary = home / ".local/opt/kenn/compat/bin/kenn-forge"
+source = args.binary.resolve(strict=True)
+version = subprocess.check_output([source, "version"], text=True).split()[1]
+if not version.startswith("4d6ec428-annex."):
+    p.error("expected the locally verified Forge candidate")
+backup = Path(tempfile.mkdtemp(prefix="upgrade-", dir=storage))
+local_backup = state / backup.name
+local_backup.mkdir(mode=0o700)
+shutil.copy2(plist, backup / "spoke.plist")
+shutil.copy2(state / "config.toml", backup / "config.toml")
+if binary.exists():
+    shutil.copy2(binary, backup / "previous-compat-binary")
+cmd = job["ProgramArguments"]
+# Keep the enrolled spoke's credential loader, flags, private home and public origin.
+guard = 'actual=$(/usr/sbin/diskutil info -plist "$1" | /usr/bin/plutil -extract VolumeUUID raw -o - -); [ "$actual" = "$2" ] || exit 1; shift 2; exec "$@"'
+if cmd[:3] == ["/bin/sh", "-c", guard]:
+    cmd = cmd[6:]
+matches = [i for i, part in enumerate(cmd) if Path(part).name == "kenn-forge"]
+if len(matches) != 1 or "serve" not in cmd:
+    p.error("cannot identify the installed spoke's Forge serve command")
+cmd[matches[0]] = str(binary)
+job["ProgramArguments"] = ["/bin/sh", "-c", guard, "forge-spoke", str(mount), uuid, *cmd]
+env = job["EnvironmentVariables"]
+env["PATH"] = ":".join(dict.fromkeys([str(binary.parent), *env["PATH"].split(":")]))
+sibling_plist = agents / (args.retire_label + ".plist")
+sibling_was_loaded = loaded(args.retire_label)
+spoke_was_loaded = loaded(args.label)
+if sibling_was_loaded:
+    run("launchctl", "bootout", f"{domain}/{args.retire_label}")
+if spoke_was_loaded:
+    run("launchctl", "bootout", f"{domain}/{args.label}")
+switched = False
+try:
+    backup_database(state / "forge.db", backup / "forge.db")
+    for name in ("clones", "worktrees"):
+        attach_storage(name)
+    if source != binary:
+        atomic_copy(source, binary)
+    (backup / "new.plist").write_bytes(plistlib.dumps(job))
+    atomic_copy(backup / "new.plist", plist)
+    bootstrap(plist)
+    for _ in range(240):
+        try:
+            with urlopen(f"http://127.0.0.1:{args.port}/healthz", timeout=1) as response:
+                if json.load(response).get("version") == version:
+                    break
+        except OSError:
+            pass
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("upgraded spoke did not pass its health check")
+    if sibling_plist.exists():
+        shutil.move(sibling_plist, backup / "retired.plist")
+    switched = True
+finally:
+    if not switched:
+        if loaded(args.label):
+            run("launchctl", "bootout", f"{domain}/{args.label}")
+        atomic_copy(backup / "spoke.plist", plist)
+        if (backup / "previous-compat-binary").exists():
+            atomic_copy(backup / "previous-compat-binary", binary)
+        if (backup / "forge.db").exists():
+            for suffix in ("", "-wal", "-shm"):
+                path = state / ("forge.db" + suffix)
+                if path.exists():
+                    path.rename(local_backup / path.name)
+            atomic_copy(backup / "forge.db", state / "forge.db")
+        for name in ("clones", "worktrees"):
+            path = state / name
+            if (local_backup / name).exists():
+                if path.is_symlink():
+                    path.unlink()
+                (local_backup / name).rename(path)
+        if spoke_was_loaded:
+            bootstrap(plist)
+        if sibling_was_loaded:
+            bootstrap(sibling_plist)
+print(f"Forge {version} on 127.0.0.1:{args.port}. Backup: {backup}")

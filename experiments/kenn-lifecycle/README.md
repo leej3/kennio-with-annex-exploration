@@ -85,7 +85,10 @@ The automated [Ghosthub contract tests](candidates/README.md#replay-the-candidat
 
 ## Personal Ghosthub on macOS
 
-The side-by-side Ghosthub Annex app opened a moved private DataLad checkout under `LC_ALL=C`.
+The regular Ghosthub app and the shell’s `kwt` share a patched helper.
+Ghosthub created and opened a private DataLad checkout using the dataset’s configured sibling path.
+The annex file was immediately readable.
+The app also opened a moved private DataLad checkout under `LC_ALL=C`.
 The terminal pane started in the new directory.
 Requesting removal while the terminal was open preserved the session and an ignored file.
 On a separate clean fixture, the confirmation sheet showed the moved path and the sidebar dropped the row after confirmation.
@@ -96,7 +99,7 @@ The bundled helper also refused to remove a checkout containing a populated Data
 ## Personal Forge build in Playwright
 
 Build from the pinned Forge and kwt submodules with Go 1.27.4, Git, Make, npm, and the macOS compiler and SDK.
-The build script applies the [Forge registration fix](candidates/forge-registration.patch) and the [kwt removal fix](candidates/kwt-annex-removal-preflight.patch), builds both web frontends with the pinned Bun dependencies, and runs the workspace API and project database tests.
+The build script applies the Forge and kwt patches, builds both web frontends with the pinned Bun dependencies, and tests registration, project storage, managed workspaces and removal.
 
 ~~~sh
 sh experiments/kenn-lifecycle/candidates/build-forge.sh
@@ -108,8 +111,8 @@ Run once with a fresh database and once with a disposable database created by Fo
 
 ~~~sh
 export KENN_PATCHED_FORGE="$candidate_forge" KENN_PATCHED_GIT="$candidate_git"
-npx --no-install playwright test
-KENN_FORGE_TEST_UPGRADE=1 npx --no-install playwright test
+npx --no-install playwright test forge-move
+KENN_FORGE_TEST_UPGRADE=1 npx --no-install playwright test forge-move
 ~~~
 
 The first run opens a session on a worktree that Forge discovered when the project was added.
@@ -134,3 +137,41 @@ The running process stays in place.
 For any other conflict, leave both registrations intact and inspect their sessions and settings before changing either record.
 
 The [fresh database observation](results/forge-personal-browser.json) and [release database observation](results/forge-personal-upgrade.json) were saved from Playwright's `observation.json` attachment for each run.
+
+## Create a scientific workspace in Forge
+
+Run the browser check on a disposable Mac profile.
+It uses the workstation Git, git-annex, DataLad, tmux and Chromium.
+Set `candidate_forge` to the binary printed by the build above.
+
+~~~sh
+python3 experiments/kenn-lifecycle/forge-create-local.py "$candidate_forge"
+~~~
+
+The browser selects a local project in **Workspaces → New workspace**, creates a branch and types a command into its terminal.
+The working directory must be the new checkout on work-code.
+The plain Git control and private DataLad parent both open with their saved bytes.
+The dataset check also verifies the following behavior.
+
+- The resident parent file opens before the user runs an annex command in the new checkout.
+  The subdataset stays uninstalled until an explicit `datalad get -s origin child/payload.bin` retrieves its private source copy.
+  [kwt creation patch](candidates/kwt-annex-create.patch)
+- An ordinary workspace deletion preserves an ignored measurement, an installed subdataset and the running shell.
+  The test removes its own disposable workspace and project afterward.
+  [Forge removal patch](candidates/forge-workspace-removal.patch)
+- An enrolled spoke accepts a local project with a GitHub origin that its hub does not track.
+  The spoke still reports unrelated hub lookup errors.
+  [Forge registration patch for untracked origins](candidates/forge-untracked-project.patch)
+
+The native provider test uses a synthetic issue, a loopback Git server and Forge's managed bare-clone path.
+The checkout initially has the Git pointer.
+Its payload becomes readable after the test initializes a private annex and retrieves the key from a separate source that holds the bytes.
+The fix keeps the bare setting in the main clone’s own Git configuration.
+Each linked checkout works as a working tree, including ones added later with plain Git.
+Repeating the migration on an older managed clone preserved its existing checkout and unsaved file.
+A different repository occupying a stale worktree path kept its own configuration.
+[Provider fix and regression test](candidates/forge-managed-clone-annex.patch)
+
+To check the enrolled Mac service, set `KENN_FORGE_HOME` to its state directory and `KENN_FORGE_TEST_ORIGIN` to its configured public HTTPS origin, then run `npx --no-install playwright test forge-create`.
+The test uses its own new projects on the live service.
+[Browser check](forge-create.spec.mjs) · [Deployment observation](results/forge-fleet-workspaces.json)

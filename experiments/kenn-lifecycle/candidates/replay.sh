@@ -56,9 +56,18 @@ case "$target" in
         )
         if [ "$target" = personal-lifecycle ]; then
             source_at kwt
+            git -C "$run/kwt" apply "$here/kwt-annex-create.patch"
             git -C "$run/kwt" apply "$here/kwt-annex-removal-preflight.patch"
-            (cd "$run/kwt" && PATH="$run/git/bin-wrappers:$PATH" \
-                go test ./worktree ./internal/git ./internal/lifecycle)
+            annex=$(annex_executable)
+            (
+                cd "$run/kwt"
+                PATH="$run/git/bin-wrappers:${annex%/*}:$PATH"
+                export PATH
+                go test ./worktree ./internal/git ./internal/lifecycle
+                go build -o "$run/kwt-candidate" ./cmd/kwt
+            )
+            pixi run --locked python experiments/kenn-lifecycle/scientific-workflows.py \
+                --git "$run/git/bin-wrappers/git" --kwt "$run/kwt-candidate"
             pixi run --locked python experiments/kenn-lifecycle/reproduce.py \
                 --git "$run/git/bin-wrappers/git" --patched --repair
         fi

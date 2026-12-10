@@ -1,0 +1,18 @@
+{
+  "datalad": "datalad 1.8.0",
+  "fixture_git": "git version 2.56.1",
+  "lifecycle_git": "git version 2.56.1",
+  "git_annex": "git-annex version: 10.20261208-g7e446223425fe14533eeaabfb99a449e8ef52ecb",
+  "mode": "patched",
+  "payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
+  "observations": {
+    "interrupted_move_repair": "symlink, branch and payload restored",
+    "move": "passed",
+    "dirty_removal": "refused",
+    "ignored_removal": "refused",
+    "clean_removal": "passed",
+    "populated_submodule": "move and removal refused",
+    "annex_with_subdataset": "both linked datasets can read the shared annex payload",
+    "second_checkout_with_subdataset": "saved child reproduced, source edits retained"
+  }
+}

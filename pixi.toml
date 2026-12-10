@@ -1,7 +1,7 @@
 [workspace]
 channels = ["conda-forge"]
 name = "kenn-annex-lifecycle"
-platforms = [{ platform = "osx-arm64", macos = "14.0" }]
+platforms = [{ platform = "osx-arm64", macos = "15.0" }]
 version = "0.1.0"
 
 [tasks]
@@ -12,4 +12,4 @@ git = ">=2.56.1,<3"
 
 [pypi-dependencies]
 datalad = ">=1.8.0, <2"
-git-annex = ">=10.20260901.post1, <11"
+git-annex = "==10.20261208"

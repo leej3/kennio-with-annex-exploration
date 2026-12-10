@@ -60,6 +60,16 @@ if [ -e "$HOME/.local/bin/kenn-docbank" ]; then
 else
     install -m 755 "$stage/kenn-docbank" "$HOME/.local/bin/kenn-docbank"
 fi
+# Keep the ordinary CLI on the same vault as the Kata attachment service.
+cli="$HOME/.local/bin/docbank"
+if [ -L "$cli" ] && [ "$(readlink "$cli")" = "$docbank" ]; then
+    ln -s "$HOME/.local/bin/kenn-docbank" "$stage/docbank"
+    mv -T "$stage/docbank" "$cli"
+elif [ ! -e "$cli" ] && [ ! -L "$cli" ]; then
+    ln -s "$HOME/.local/bin/kenn-docbank" "$cli"
+else
+    test "$(readlink "$cli")" = "$HOME/.local/bin/kenn-docbank"
+fi
 systemctl --user daemon-reload
 systemctl --user enable --now kenn-docbank
 for _ in 1 2 3 4 5; do

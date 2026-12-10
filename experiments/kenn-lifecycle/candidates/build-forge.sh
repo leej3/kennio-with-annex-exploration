@@ -13,6 +13,10 @@ for name in forge kwt; do
     git -C "$out/$name" checkout -q --detach FETCH_HEAD
 done
 git -C "$out/forge" apply "$patches/forge-registration.patch"
+git -C "$out/forge" apply "$patches/forge-untracked-project.patch"
+git -C "$out/forge" apply "$patches/forge-workspace-removal.patch"
+git -C "$out/forge" apply "$patches/forge-managed-clone-annex.patch"
+git -C "$out/kwt" apply "$patches/kwt-annex-create.patch"
 git -C "$out/kwt" apply "$patches/kwt-annex-removal-preflight.patch"
 
 # Use the Node range and the exact Bun version requested by the pinned Forge
@@ -28,8 +32,9 @@ bun install --frozen-lockfile
 make frontend githubapp-frontend
 revision=$(git rev-parse HEAD)
 go test -mod=mod -modfile=candidate.mod -count=1 ./internal/db/projecttest ./internal/server/workspaceapi
+go test -mod=mod -modfile=candidate.mod -count=1 ./internal/workspace -run 'Delete|Removal|Cleanup|TestManagedIssueAnnexCloneStartsWithoutPayload|TestManagedCloneWorktreeConfigMigratesExistingBareSettings'
 go build -trimpath -mod=mod -modfile=candidate.mod \
-    -ldflags="-s -w -X main.version=4d6ec428-annex.2 -X main.commit=$revision" \
+    -ldflags="-s -w -X main.version=4d6ec428-annex.8 -X main.commit=$revision" \
     -o "$out/kenn-forge" ./cmd/kenn-forge
 "$out/kenn-forge" version
 printf 'Personal Forge binary: %s/kenn-forge\n' "$out"

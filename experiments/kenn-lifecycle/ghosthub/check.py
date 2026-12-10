@@ -122,6 +122,15 @@ def verify_private_session_snapshot(stage, session):
         raise RuntimeError("The saved kwt sessions do not match the isolated fixture")
 
 
+def check_pane(root, env, session, checkout):
+    pane = invoke(env, root, "tmux", "-u", "-L", "kwt", "display-message", "-p", "-t", "=" + session + ":",
+                  "#{socket_path}\t#{pane_current_path}").strip().split("\t")
+    if (len(pane) != 2 or not Path(pane[0]).is_relative_to(Path(env["TMUX_TMPDIR"]))
+            or Path(pane[1]).resolve() != checkout.resolve()):
+        raise RuntimeError(f"Unexpected socket or pane after opening {checkout}: {pane!r}")
+    verify_private_session_snapshot(root, session)
+
+
 def verify_removal(info):
     main, moved = Path(info["main"]), Path(info["moved"])
     if moved.exists() or digest(main / "payload.bin") != info["payload"]:
@@ -154,12 +163,22 @@ def exercise(stage, info):
 
     superproject, checkout = stage / "superproject", stage / "submodule-worktree"
     invoke(env, stage, "datalad", "create", "--no-annex", superproject)
+    invoke(env, superproject, helper, "projects", "add", superproject, "--json")
+    plain = stage / "ordinary-worktree"
+    invoke(env, superproject, helper, "add", "--no-launch", "-b", "ordinary", plain)
+    rows = json.loads(invoke(env, superproject, helper, "list", "--json"))
+    ordinary = next(row for row in rows if Path(row["path"]) == plain and row["branch"] == "ordinary")
+    if (superproject / ".datalad/config").read_bytes() != (plain / ".datalad/config").read_bytes():
+        raise RuntimeError("The ordinary checkout lost its DataLad configuration")
+    invoke(env, superproject, helper, "remove", "--if-generation", ordinary["generation"], plain)
+    if plain.exists() or invoke(env, superproject, git, "rev-parse", "ordinary").strip() != ordinary["commit_hash"]:
+        raise RuntimeError("Ordinary checkout removal changed its retained branch")
+
     child = superproject / "child"
     invoke(env, stage, "datalad", "create", "--no-annex", "-d", superproject, child)
     invoke(env, superproject, git, "worktree", "add", "-b", "control", checkout)
     invoke(env, checkout, git, "-c", "protocol.file.allow=always", "-c", f"submodule.child.url={child}",
            "submodule", "update", "--init", "--", "child")
-    invoke(env, superproject, helper, "projects", "add", superproject, "--json")
     rows = json.loads(invoke(env, superproject, helper, "list", "--json"))
     control = next(row for row in rows if Path(row["path"]) == checkout)
     child_head = invoke(env, checkout / "child", git, "rev-parse", "HEAD")
@@ -170,6 +189,7 @@ def exercise(stage, info):
     return {"inventory_after_move": "passed", "generation_after_move": "preserved",
             "dirty_removal": "refused", "ignored_removal": "refused", "clean_removal": "passed",
             "annex_payload_sha256": info["payload"], "linked_branch": "preserved",
+            "ordinary_datalad_worktree": "created, listed, read, removed with branch preserved",
             "populated_subdataset_removal": "refused and subdataset HEAD preserved"}
 
 
@@ -182,13 +202,21 @@ def main():
                    help="Launch the installed app on the moved fixture; remove linked in its sidebar and quit")
     modes.add_argument("--ui-open", action="store_true",
                        help="Open linked in the app, try Remove Worktree with its terminal running, then quit")
+    modes.add_argument("--ui-create", action="store_true",
+                       help="Create native-check from the project's New Worktree sheet, open its terminal, and quit")
     args = p.parse_args()
     root = fixture(args.app.resolve(strict=True), args.git.absolute())
     info = json.loads((root / "fixture.json").read_text())
     env = fixture_env(root)
     print(f"Fixture: {root.relative_to(ROOT)}", flush=True)
+    active_session = info["session"] if args.ui_open else None
     try:
-        if args.ui or args.ui_open:
+        if args.ui or args.ui_open or args.ui_create:
+            if args.ui_create:
+                helper = args.app / "Contents/Helpers/kwt"
+                main = Path(info["main"])
+                (main / ".kwt.toml").write_text('[worktree]\nbasedir = ".."\n[naming]\ntemplate = "main={{.Branch}}"\n')
+                invoke(env, main, helper, "config", "trust", "--yes", main)
             if args.ui_open:
                 with (Path(info["main"]) / ".git/info/exclude").open("a") as exclude:
                     exclude.write("\n/scratch\n")
@@ -197,16 +225,27 @@ def main():
                 subprocess.run([args.app / "Contents/MacOS/Ghosthub", "-ApplePersistenceIgnoreState", "YES",
                                 "-SUEnableAutomaticChecks", "NO", "-ghosthub.settings.application.onboardingCompleted",
                                 "YES"], env=env, cwd=root, stdout=log, stderr=log, check=True)
-            if args.ui_open:
-                session = "=" + info["session"]
-                pane = invoke(env, root, "tmux", "-u", "-L", "kwt", "display-message", "-p", "-t", session + ":",
-                              "#{socket_path}\t#{pane_current_path}").strip().split("\t")
-                if (len(pane) != 2 or not Path(pane[0]).is_relative_to(Path(env["TMUX_TMPDIR"]))
-                        or Path(pane[1]).resolve() != Path(info["moved"]).resolve()):
-                    raise RuntimeError(f"Unexpected socket or pane after opening {info['moved']}: {pane!r}")
+            if args.ui_create:
+                main = Path(info["main"])
+                rows = json.loads(invoke(env, main, helper, "list", "--json"))
+                row = next(item for item in rows if item["branch"] == "native-check")
+                checkout = Path(row["path"])
+                if checkout.resolve() != (main.parent / "main=native-check").resolve():
+                    raise RuntimeError("The new worktree ignored the trusted repository-specific placement")
+                active_session = row["session_name"]
+                check_pane(root, env, active_session, checkout)
+                if invoke(env, checkout, info["git"], "config", "--local", "--get", "annex.private").strip() != "true":
+                    raise RuntimeError("The new worktree lost its private annex setting")
+                if digest(checkout / "payload.bin") != info["payload"]:
+                    raise RuntimeError("The new worktree cannot immediately read the annexed payload")
+                invoke(env, checkout, info["git"], "annex", "info", "--fast")
+                result = {"native_ui_create": "passed", "native_ui_open_created": "passed",
+                          "private_socket_and_inventory": "verified", "git_annex_info": "passed",
+                          "immediate_payload_sha256": info["payload"], "repository_local_placement": "verified"}
+            elif args.ui_open:
+                check_pane(root, env, active_session, Path(info["moved"]))
                 if (Path(info["moved"]) / "scratch").read_bytes() != b"retain this local work\n":
                     raise RuntimeError("Refused UI removal lost an ignored file")
-                verify_private_session_snapshot(root, info["session"])
                 result = {"native_ui_open": "passed", "pane_cwd": "moved checkout",
                           "native_ui_live_removal": "refused", "tmux_session": "preserved",
                           "ignored_file": "preserved", "private_socket_and_inventory": "verified"}
@@ -219,8 +258,8 @@ def main():
         (root / "result.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
     finally:
-        if args.ui_open:
-            subprocess.run(["tmux", "-L", "kwt", "kill-session", "-t", "=" + info["session"]],
+        if active_session:
+            subprocess.run(["tmux", "-L", "kwt", "kill-session", "-t", "=" + active_session],
                            cwd=root, env=env, capture_output=True)
         subprocess.run([args.app / "Contents/Helpers/kwt", "daemon", "stop"], cwd=root,
                        env=env, capture_output=True)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the lifecycle build without replacing the user's Git.
+# Build the pinned, patched Git for the Mac workstation.
 set -eu
 repo=$(pwd -P)
 patch="$repo/experiments/kenn-lifecycle/candidates/git-annex-worktree-repair.patch"
@@ -20,5 +20,6 @@ for cli in git-annex datalad; do
     fi
     test "$(readlink "$prefix/bin/$cli")" = "$target"
 done
+sh deployment/workstation-git.sh "$build"
 "$prefix/bin/git" --version
 "$prefix/bin/git" --exec-path

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Keep the caller's dataset and run the locked DataLad with the workstation Git.
+set -eu
+prefix="$HOME/.local/opt/kenn/compat/bin"
+datalad=$(readlink "$prefix/datalad")
+manifest=${datalad%/.pixi/envs/default/bin/datalad}/pixi.toml
+test -r "$manifest" || { echo "Mount the work disk containing $manifest" >&2; exit 1; }
+# Expand the positional arguments in the activated shell.
+# shellcheck disable=SC2016
+exec pixi run --locked --manifest-path "$manifest" sh -c '
+    cd "$1" || exit 1
+    export PATH="$2:$PATH"
+    shift 2
+    exec datalad "$@"
+' sh "$PWD" "$prefix" "$@"

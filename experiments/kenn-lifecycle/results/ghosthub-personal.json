@@ -39,5 +39,62 @@
     "suites": 7,
     "outcome": "passed",
     "login_home": "isolated"
+  },
+  "default_install": {
+    "bundle": "/Applications/Ghosthub.app",
+    "bundle_id": "com.ghosthub",
+    "kwt_version": "cc178d9a1517-annex-create-guard",
+    "git_annex_version": "10.20261208",
+    "helper": {
+      "inventory_after_move": "passed",
+      "generation_after_move": "preserved",
+      "dirty_removal": "refused",
+      "ignored_removal": "refused",
+      "clean_removal": "passed",
+      "annex_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
+      "linked_branch": "preserved",
+      "ordinary_datalad_worktree": "created, listed, read, removed with branch preserved",
+      "populated_subdataset_removal": "refused and subdataset HEAD preserved"
+    },
+    "native_create": {
+      "native_ui_create": "passed",
+      "native_ui_open_created": "passed",
+      "private_socket_and_inventory": "verified",
+      "git_annex_info": "passed",
+      "immediate_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
+      "repository_local_placement": "verified"
+    },
+    "native_live_removal_after_create": "refused; session preserved",
+    "local_registry": "existing settings and projects retained",
+    "remote_installer_tests": {
+      "tests": 21,
+      "suites": 2,
+      "outcome": "passed",
+      "coverage": "local provisioner contracts"
+    },
+    "bundled_ssh_helpers": {
+      "version_tree": "b81c46c153e9c32ddabfb7d89e11b00b9affdd7a",
+      "sha256": {
+        "darwin-amd64": "8d832c3d2da879222480de3535bc96f840a6ba946898bdc3965494b47c0175b3",
+        "darwin-arm64": "db8604e36c9f4d43108a1f3b0259055b594ae5de40395baba50c125a8a474aa5",
+        "linux-amd64": "6c5a4bb7856a3647846ca37e5f2ddc1b2b1a92f0cb786426aebfd8e80041a176",
+        "linux-arm64": "b3f5060ec79fa08ccb32072fc226fffbe8d475236fd58fdfa3af954bde877c85",
+        "windows-amd64": "a6e1c78886a7665c8e20624bc1641382a171c2778169cc598f1f0d543e2c4be4",
+        "windows-arm64": "88138f29fedb8c03e161846d91275b6681b55820d0918acc14e6f04247fa6581"
+      },
+      "macos_arm64_version_handshake": "passed",
+      "other_platforms": "cross-built and Go target verified"
+    },
+    "native_clean": {
+      "native_ui_clean_removal": "passed",
+      "linked_branch": "preserved",
+      "annex_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd"
+    },
+    "ordinary_launch": {
+      "launch_services": "regular Ghosthub.app selected",
+      "inventory": "project section visible",
+      "agent_hook_auto_install": false,
+      "continue_interrupted_agents": false
+    }
   }
 }

@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+export KENN_FORGE_HOME="${KENN_FORGE_HOME:-$HOME/.local/share/kenn/forge-mac}"
+exec "$HOME/.local/opt/kenn/compat/bin/kenn-forge" "$@"

@@ -1,0 +1,229 @@
+diff --git a/internal/server/workspaceapi/routes_handlers.go b/internal/server/workspaceapi/routes_handlers.go
+index 6aa612d..086bb05 100644
+--- a/internal/server/workspaceapi/routes_handlers.go
++++ b/internal/server/workspaceapi/routes_handlers.go
+@@ -27,6 +27,7 @@ import (
+ 	"go.kenn.io/forge/internal/workspace/localruntime"
+ 	"go.kenn.io/forge/platform"
+ 	gitcmd "go.kenn.io/kit/git/cmd"
++	"go.kenn.io/kwt/worktree"
+ )
+ 
+ type createWorkspaceInput struct {
+@@ -3498,6 +3499,14 @@ func (s *Handler) DeleteWorkspace(
+ 		if admitted {
+ 			s.persistWorkspaceDeletionFailure(ctx, input.ID, err.Error())
+ 		}
++		if condition, ok := errors.AsType[*worktree.ConditionError](err); ok {
++			switch condition.Reason {
++			case worktree.ReasonInitializedSubmodule:
++				return nil, httpapi.Conflict(httpapi.CodeWorktreeDirty, "workspace contains a checked-out submodule or its local history", nil)
++			case worktree.ReasonDirty:
++				return nil, httpapi.Conflict(httpapi.CodeWorktreeDirty, "workspace contains unsaved or ignored files", nil)
++			}
++		}
+ 		if _, ok := errors.AsType[*workspaceDirtyDeletionError](err); ok {
+ 			current, getErr := s.db.GetWorkspace(ctx, input.ID)
+ 			if getErr != nil {
+diff --git a/internal/workspace/manager.go b/internal/workspace/manager.go
+index 7a661d6..06e914c 100644
+--- a/internal/workspace/manager.go
++++ b/internal/workspace/manager.go
+@@ -3606,6 +3606,11 @@ func (m *Manager) Delete(
+ 		if len(files) > 0 {
+ 			return files, nil
+ 		}
++		if checkErr == nil && !workspaceRequiresExistingDirectory(ws) {
++			if err := m.checkManagedRemoval(ctx, ws); err != nil {
++				return nil, err
++			}
++		}
+ 	}
+ 
+ 	if beforeDestructive != nil {
+@@ -3621,7 +3626,7 @@ func (m *Manager) Delete(
+ 			return nil, err
+ 		}
+ 	}
+-	if err := m.cleanupWorkspaceArtifactsForDelete(ctx, ws); err != nil {
++	if err := m.cleanupWorkspaceArtifactsForDelete(ctx, ws, force); err != nil {
+ 		return nil, err
+ 	}
+ 
+@@ -3764,8 +3769,30 @@ func (m *Manager) markRetryStarted(
+ 	)
+ }
+ 
++// checkManagedRemoval uses kwt's native removal preflight before stopping any
++// runtime. An unclaimed removal leaves the checkout and registration intact.
++func (m *Manager) checkManagedRemoval(ctx context.Context, ws *Workspace) error {
++	gitDir, owned, err := m.workspaceCleanupGitDir(ctx, ws)
++	if err != nil || !owned {
++		return err
++	}
++	return m.withRepoLockForGitDir(ctx, gitDir, func(scope *worktree.Scope) error {
++		state, err := scope.InspectRegistration(ctx, ws.WorktreePath)
++		if err != nil || !state.Live || state.Symlink {
++			return err
++		}
++		_, err = scope.Remove(ctx, worktree.RemovalRequest{
++			Path: ws.WorktreePath, Authority: worktree.ExactRegisteredPath,
++			Claim: func(context.Context, func() error, func() (worktree.RemovalResult, error)) (bool, error) {
++				return false, nil
++			},
++		})
++		return err
++	})
++}
++
+ func (m *Manager) cleanupWorkspaceArtifactsForDelete(
+-	ctx context.Context, ws *Workspace,
++	ctx context.Context, ws *Workspace, force bool,
+ ) error {
+ 	if err := m.cleanupTmuxSession(ctx, ws); err != nil {
+ 		return err
+@@ -3798,12 +3825,12 @@ func (m *Manager) cleanupWorkspaceArtifactsForDelete(
+ 	}
+ 
+ 	return m.withRepoLockForGitDir(ctx, gitDir, func(scope *worktree.Scope) error {
+-		return m.cleanupWorkspaceArtifactsForDeleteLocked(ctx, scope, ws)
++		return m.cleanupWorkspaceArtifactsForDeleteLocked(ctx, scope, ws, force)
+ 	})
+ }
+ 
+ func (m *Manager) cleanupWorkspaceArtifactsForDeleteLocked(
+-	ctx context.Context, scope *worktree.Scope, ws *Workspace,
++	ctx context.Context, scope *worktree.Scope, ws *Workspace, force bool,
+ ) error {
+ 	state, err := scope.InspectRegistration(ctx, ws.WorktreePath)
+ 	if err != nil {
+@@ -3814,7 +3841,7 @@ func (m *Manager) cleanupWorkspaceArtifactsForDeleteLocked(
+ 	}
+ 	if state.Live {
+ 		result, err := scope.Remove(ctx, worktree.RemovalRequest{
+-			Path: ws.WorktreePath, Force: true, Authority: worktree.ExactRegisteredPath,
++			Path: ws.WorktreePath, Force: force, Authority: worktree.ExactRegisteredPath,
+ 			Branches: workspaceRemovalBranches(ws, ws.WorkspaceBranch),
+ 		})
+ 		if condition, ok := errors.AsType[*worktree.ConditionError](err); ok && condition.Reason == worktree.ReasonLocked {
+diff --git a/internal/workspace/manager_test.go b/internal/workspace/manager_test.go
+index c7254c4..a9039b5 100644
+--- a/internal/workspace/manager_test.go
++++ b/internal/workspace/manager_test.go
+@@ -2467,7 +2467,7 @@ func TestSetupReusesExistingLocalBasePRHeadBranchWithoutManagingIt(t *testing.T)
+ 	assert.Equal("ready", got.Status)
+ 	assert.Empty(got.WorkspaceBranch)
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), got))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), got, true))
+ 	exists, err := localBranchExists(t.Context(), localRepo, "feature/thing")
+ 	require.NoError(err)
+ 	assert.True(exists)
+@@ -3809,7 +3809,7 @@ func TestCleanupPreservesExistingWorktreeWhenConfiguredBaseChanges(t *testing.T)
+ 		WorktreePath:    worktreePath,
+ 	}
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 
+ 	assert.DirExists(worktreePath)
+ 	actualExists, err := localBranchExists(t.Context(), actualRepo, branch)
+@@ -3846,7 +3846,7 @@ func TestCleanupDeletesLiveRegisteredWorktreeWithoutOwnershipMarker(t *testing.T
+ 		WorktreePath:    worktreePath,
+ 	}
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 	require.NoDirExists(worktreePath)
+ 	branchExists, err := localBranchExists(t.Context(), localRepo, branch)
+ 	require.NoError(err)
+@@ -3874,7 +3874,7 @@ func TestCleanupFindsManagedCloneAfterRepositoryRename(t *testing.T) {
+ 	}
+ 	require.NoError(writeTestWorkspaceIdentity(t, t.Context(), oldClone, ws))
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 	require.NoDirExists(worktreePath)
+ 	branchExists, err := localBranchExists(t.Context(), oldClone, branch)
+ 	require.NoError(err)
+@@ -3929,7 +3929,7 @@ func TestCleanupFindsMissingIdentityManagedWorktreeAfterRepositoryRename(t *test
+ 	manager := newTestManager(t, database, t.TempDir())
+ 	manager.SetClones(clones)
+ 
+-	require.NoError(manager.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(manager.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 	branchExists, err := localBranchExists(t.Context(), oldClone, branch)
+ 	require.NoError(err)
+ 	require.False(branchExists)
+@@ -4042,7 +4042,7 @@ func TestCleanupIgnoresInvalidConfiguredBaseWhenWorktreeAbsent(t *testing.T) {
+ 		WorktreePath:    filepath.Join(t.TempDir(), "already-removed"),
+ 	}
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ }
+ 
+ func TestCleanupSucceedsWhenWorkspacePathReplacedByNonGitDirectory(t *testing.T) {
+@@ -4097,7 +4097,7 @@ func TestCleanupSucceedsWhenWorkspacePathReplacedByNonGitDirectory(t *testing.T)
+ 				WorktreePath:    worktreePath,
+ 			}
+ 
+-			require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++			require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 			_, err := os.Lstat(worktreePath)
+ 			require.ErrorIs(err, os.ErrNotExist)
+ 			recoveryPaths, err := filepath.Glob(worktreePath + ".orphaned-*")
+@@ -4189,7 +4189,7 @@ func TestCleanupQuarantinesPlainWorkspaceNestedInRepository(t *testing.T) {
+ 		WorktreePath:    worktreePath,
+ 	}
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 	_, err := os.Lstat(worktreePath)
+ 	require.ErrorIs(err, os.ErrNotExist)
+ 	recoveryPaths, err := filepath.Glob(worktreePath + ".orphaned-*")
+@@ -4255,7 +4255,7 @@ func TestCleanupFallsBackToManagedCloneWhenConfiguredBaseInvalid(t *testing.T) {
+ 		WorktreePath:    worktreePath,
+ 	}
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 
+ 	exists, err := localBranchExists(t.Context(), cloneDir, branch)
+ 	require.NoError(err)
+@@ -4301,7 +4301,7 @@ func TestCleanupUsesProviderScopedManagedClone(t *testing.T) {
+ 		WorktreePath:    worktreePath,
+ 	}
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 
+ 	exists, err := localBranchExists(t.Context(), cloneDir, branch)
+ 	require.NoError(err)
+@@ -4334,7 +4334,7 @@ func TestCleanupSkipsReplacedWorktreeFromWrongRepo(t *testing.T) {
+ 		WorktreePath:    unrelatedRepo,
+ 	}
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 
+ 	exists, err := localBranchExists(t.Context(), unrelatedRepo, branch)
+ 	require.NoError(err)
+@@ -5155,7 +5155,7 @@ func TestLocalBaseExistingPRBranchIsNotDeletedOnCleanup(t *testing.T) {
+ 	require.Empty(managedBranch)
+ 	ws.WorkspaceBranch = managedBranch
+ 
+-	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws))
++	require.NoError(mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true))
+ 
+ 	exists, err := localBranchExists(t.Context(), localRepo, branch)
+ 	require.NoError(err)
+@@ -8158,7 +8158,7 @@ func TestManagerCleanupForDeleteAcquiresRepoLock(t *testing.T) {
+ 	held := flock.New(filepath.Join(cloneDir, ".kenn-forge-worktree.lock"))
+ 	require.NoError(held.Lock())
+ 	done := make(chan error, 1)
+-	go func() { done <- mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws) }()
++	go func() { done <- mgr.cleanupWorkspaceArtifactsForDelete(t.Context(), ws, true) }()
+ 
+ 	select {
+ 	case <-done:

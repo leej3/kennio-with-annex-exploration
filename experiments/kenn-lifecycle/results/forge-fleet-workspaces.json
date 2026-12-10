@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-10",
+  "platform": "macOS arm64",
+  "forge_revision": "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab",
+  "forge_version": "4d6ec428-annex.8",
+  "binary_sha256": "dc4f6ecbd44c59440c40eb41d55fb4e0ed9284fac378cfc0a8d3fe58ccd6795f",
+  "git_annex": "10.20261208-g7e446223425fe14533eeaabfb99a449e8ef52ecb",
+  "chromium": "153.0.8010.12",
+  "service": {
+    "original_spoke_port": 8092,
+    "public_tls_health": "ok",
+    "previous_separate_port_8093": "closed",
+    "original_project_and_linked_workspace": "retained",
+    "historical_workspace_status": "ready",
+    "historical_workspace_git_status": "clean before and after stopping its two runtime sessions",
+    "historical_runtime_sessions": 0,
+    "projects": [
+      "DANDI Archive",
+      "Kennio reproducibility"
+    ],
+    "roborev_available": true,
+    "kata_daemons": 1,
+    "sqlite_schema": 114,
+    "sqlite_quick_check": "ok",
+    "new_worktree_and_clone_storage": "work-code",
+    "authenticated_snapshot": "ok"
+  },
+  "new_workspace_browser": {
+    "isolated_and_enrolled_service": [
+      {
+        "source": "dataset",
+        "resident_bytes_before_first_annex_command": true,
+        "browser_terminal_cwd_matches_checkout": true,
+        "child_initially_uninstalled": true,
+        "explicit_private_child_get": true,
+        "normal_delete_preserved_ignored_file": true,
+        "normal_delete_preserved_child_and_sessions": true
+      },
+      {
+        "source": "plain",
+        "resident_bytes_before_first_annex_command": true,
+        "browser_terminal_cwd_matches_checkout": true
+      }
+    ]
+  },
+  "provider_issue_native_test": {
+    "remote": "synthetic HTTP Git server",
+    "managed_checkout_ready": true,
+    "payload_resident_after_git_fetch": false,
+    "private_init_and_explicit_annex_get_from_known_content_source": "read original bytes",
+    "upgrade_from_shared_core_bare": "main clone remains bare; repeated migration preserves existing unsaved file and unrelated replacement repository; subsequent plain Git worktree opens"
+  },
+  "linked_checkout": {
+    "fresh_database": "same ID at moved path",
+    "release_database": "same running pane before and after one-time owner confirmation",
+    "legacy_confirmation_required": 409,
+    "normal_registration_command": "retained the same ID and annex payload after a move"
+  },
+  "native_tests": {
+    "passed": [
+      "internal/server/workspaceapi",
+      "internal/db/projecttest",
+      "managed workspace removal and cleanup cases",
+      "managed issue annex clone and retrieval",
+      "bare configuration migration with path reuse"
+    ],
+    "additional_check": "TestBranchSyncFetchRecoversManagedCloneLock retained its synthetic stale lock on this Mac in both the candidate and unchanged workspace manager sources."
+  }
+}

@@ -33,7 +33,10 @@ The [replay script](replay.sh) builds the commits pinned by the current research
 Use Apple Silicon macOS with Git, Make, a macOS compiler and SDK, and Go with toolchain downloads enabled.
 The Go modules require 1.27.4.
 The two annex runs also use Pixi.
-Its lockfile selects git-annex wheel 10.20260901.post1, which reports git-annex 10.20260901.
+The current osx-arm64 lock selects git-annex 10.20261208 and requires macOS 15 or later.
+The September wheel used in the earlier comparisons remains reproducible at [the previous deployment revision](https://github.com/leej3/kennio-with-annex-exploration/tree/ad798f993d2e0af72d5bd8391620d666b6f524b6).
+Run `sh experiments/kenn-lifecycle/submodule-annex-info.sh` to check cwd discovery inside the installed child of a linked worktree.
+This exercises the [git-annex upstream fix](https://git-annex.branchable.com/news/version_10.20261113/).
 
 ~~~sh
 sh experiments/kenn-lifecycle/candidates/replay.sh git
@@ -85,8 +88,9 @@ Set `GHOSTHUB_RUN_PINNED_KWT_CONTRACT_TESTS=1`, point `GHOSTHUB_TEST_GIT_ANNEX` 
 
 ## Personal Git and kwt deployment
 
-The deployment adds two local patches to the fork commits in the table above.
-Run the Git suites, kwt packages and private DataLad fixture together from the research repository root.
+The deployment adds three local Git and kwt patches to the fork commits in the table above.
+The replay builds both components, runs their regression tests, and checks worktree creation, editing, movement and removal.
+Run it from the research repository root with tmux available.
 
 ~~~sh
 sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
@@ -98,6 +102,10 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
   It requires the old checkout path to be vacant and the symlink to match this repository's registration.
   Native tests cover retry, a live copy, an unrelated dangling link and a replacement checkout with its own valid `.git` file at the old path.
   [Git patch and tests](git-annex-worktree-repair.patch)
+- When kwt checks out a saved branch in an initialized annex, it prepares the shared local object store for that worktree.
+  Before the patch, `kwt add` succeeded and `kwt changes` reported a clean checkout, but opening a resident file failed.
+  The regression reads the payload immediately, while checkout hooks and automatic filters remain disabled.
+  [kwt creation patch and native regression](kwt-annex-create.patch)
 - When kwt removes a checkout with a session, it checks the checkout before stopping the session.
   The patch includes ignored files in that check for a directory-symlink worktree.
   It also recognizes submodule repositories retained after `git submodule deinit`.
@@ -110,6 +118,33 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
   Each checkout has its own branch and worktree registration.
   [Fixture and commands](../reproduce.py), [recorded result](../results/personal-lifecycle.json)
 
+### Working on a dataset
+
+Open the parent dataset as a Kenn project.
+On an existing branch, `kwt add <branch> <path>` checks out the recorded parent commit.
+Locally stored locked annex files are immediately readable.
+Subdatasets stay uninstalled until requested.
+From the new checkout, `datalad get -s origin child/payload.bin` installs the recorded child and retrieves the file when its private origin has the bytes.
+An independent clone starts without the annex content; linked checkouts share their repository's local object store.
+If a named origin also lacks the key, DataLad 1.8 can report “already present” even though opening the file fails.
+Use `git annex contentlocation "$(git annex lookupkey file)"` in the owning dataset to check local availability.
+
+A file committed in unlocked mode (Git mode `100644`) initially contains its annex pointer text in this isolated checkout.
+For a reviewed file with resident content, run `git -c 'filter.annex.process=git-annex filter-process' annex fix -- file`.
+That command materializes the bytes using the installed filter for this command alone.
+The index retains the pointer and Git reports the file clean.
+
+After editing an unlocked file, use `datalad save -r -m "Save measurements"` to record the data and the changed child revision.
+For an individual data file, `git annex add --force-large -- file` stages an annex reference for `git commit`.
+On a saved-branch checkout, plain `git add` can stage the full contents of an unlocked file as a Git blob.
+Trusting the project's `.kwt.toml` and opening its terminal leaves the checkout's automatic Git filters disabled.
+If you already staged an unlocked file, `git restore --staged -- file` preserves the working bytes so you can stage them again through git-annex.
+
+The replay compares an ordinary Git superproject and a private DataLad dataset with an annexed child.
+It checks the terminal's working directory, branch reuse and removal refusals, edits made in both parent and child, the saved child commit, and content retrieval from an independent local clone.
+The earlier worktree stays available throughout.
+[Comparative probe](../scientific-workflows.py) · [Observed results](../results/scientific-workflows.json)
+
 ## Open cases for reviewers
 
 - **Forge registration and sessions.** The pinned Forge submodule still reproduces the [old-path adoption bug](forge-source-path-reuse.reproduction.patch).
@@ -120,7 +155,7 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
   Accessing a linked checkout with an unmarked release session requires the owner to verify the checkout and confirm its original worktree ID during registration.
   The session stays alive during confirmation.
   The [personal browser replay](../README.md#personal-forge-build-in-playwright) checks the running pane after re-registration and browser reload.
-- **Ghosthub UI and lifecycle.** The [personal application replay](../README.md#personal-ghosthub-on-macos) moves a private DataLad checkout with the scoped Git, then opens or removes it through the installed application's sidebar.
+- **Ghosthub UI and lifecycle.** The [personal application replay](../README.md#personal-ghosthub-on-macos) moves a private DataLad checkout with the installed Git, then opens or removes it through the installed application's sidebar.
   The [native overlay](../ghosthub/native-session-removal.patch) tests the session-aware local removal command and its preflight.
   A person drives the native confirmation sheets on replay.
   Remote workspace and session removal have not been exercised.

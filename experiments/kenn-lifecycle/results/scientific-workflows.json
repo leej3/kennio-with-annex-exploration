@@ -1,0 +1,50 @@
+{
+  "git": "git version 2.56.1",
+  "git_annex": "10.20261208-g7e446223425fe14533eeaabfb99a449e8ef52ecb",
+  "datalad": "datalad 1.8.0",
+  "plain-git": {
+    "new_branch_resident_content_and_clean_removal_verified": true,
+    "saved_branch_resident_content_readable_before_first_annex_command": true,
+    "child_uninstalled_until_requested": true,
+    "child_pinned_revision_and_bytes_verified": true,
+    "kwt_config_trust_and_open_in_real_tmux": true,
+    "kwt_inventory_and_clean_status": true,
+    "branch_checked_out_twice": "refused",
+    "dirty_checkout_removal": "refused",
+    "populated_subdataset_removal": "refused",
+    "kwt_parent_changes_includes_unsaved_child": true,
+    "saved_parent_and_child_on_branch": true,
+    "original_branch_and_bytes_preserved": true,
+    "independent_clone_reproduced_parent_and_child": true
+  },
+  "private-datalad": {
+    "new_branch_resident_content_and_clean_removal_verified": true,
+    "saved_branch_resident_content_readable_before_first_annex_command": true,
+    "child_uninstalled_until_requested": true,
+    "child_pinned_revision_and_bytes_verified": true,
+    "kwt_config_trust_and_open_in_real_tmux": true,
+    "kwt_inventory_and_clean_status": true,
+    "branch_checked_out_twice": "refused",
+    "dirty_checkout_removal": "refused",
+    "populated_subdataset_removal": "refused",
+    "kwt_parent_changes_includes_unsaved_child": true,
+    "saved_parent_and_child_on_branch": true,
+    "original_branch_and_bytes_preserved": true,
+    "independent_clone_reproduced_parent_and_child": true,
+    "git_add_after_kwt_open_stages_unlocked_data_as_git_blob": true,
+    "content_fetched_later_in_primary_visible_in_linked_checkout": true,
+    "committed_unlocked_file_before_explicit_materialization": "annex pointer text",
+    "committed_unlocked_explicit_materialization": "resident bytes, clean status, pointer index",
+    "committed_unlocked_edit_saved_as_new_annex_reference": true,
+    "edited_payload_saved_as_annex_reference": true,
+    "missing_key_stayed_absent": true,
+    "get_unavailable_content_without_named_source": "reported failure",
+    "get_unavailable_content_from_named_origin": {
+      "exit": 0,
+      "status": "notneeded",
+      "message": "already present",
+      "content_present": false
+    },
+    "private_origin": "explicit source"
+  }
+}
