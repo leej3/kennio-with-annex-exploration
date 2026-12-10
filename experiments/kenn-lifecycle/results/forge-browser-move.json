@@ -1,0 +1,12 @@
+{
+  "forge_revision": "0af191d6ebfa6c1102bb8005fa90c442bace4270",
+  "forge_archive_sha256": "34fd86fafbb14163e312ccb0be4583a2555ce4d3eb6efdbed28641d1cd304a66",
+  "browser": "153.0.8010.12",
+  "project_visible_in_new_workspace_picker_after_reload": true,
+  "record_after_move": "original ID and stale path",
+  "stale_runtime_status": 409,
+  "original_pane_survives_move_and_reregistration": true,
+  "new_record": "new ID with no runtime sessions",
+  "unregistering_stale_record_stops_original_pane": true,
+  "annex_payload_preserved": true
+}

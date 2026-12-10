@@ -1,0 +1,20 @@
+[submodule "git"]
+	path = components/git
+	url = https://github.com/leej3/kennio-with-annex-exploration.git
+	branch = candidate/git
+	shallow = true
+[submodule "kwt"]
+	path = components/kwt
+	url = https://github.com/leej3/kennio-with-annex-exploration.git
+	branch = candidate/kwt
+	shallow = true
+[submodule "forge"]
+	path = components/forge
+	url = https://github.com/leej3/kennio-with-annex-exploration.git
+	branch = candidate/forge
+	shallow = true
+[submodule "ghosthub"]
+	path = components/ghosthub
+	url = https://github.com/leej3/kennio-with-annex-exploration.git
+	branch = candidate/ghosthub
+	shallow = true

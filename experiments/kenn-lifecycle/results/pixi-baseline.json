@@ -1,0 +1,13 @@
+{
+  "datalad": "datalad 1.8.0",
+  "fixture_git": "git version 2.56.1",
+  "lifecycle_git": "git version 2.56.1",
+  "git_annex": "git-annex version: 10.20260901-g29d2c4f5723a6bc5dc380b5fd75b4e60aad6e4e1",
+  "mode": "baseline",
+  "payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
+  "observations": {
+    "move": "refused: .git is not a file",
+    "clean_removal": "refused: .git is not a file",
+    "populated_submodule": "move and removal refused"
+  }
+}

@@ -1,0 +1,38 @@
+--- a/worktree/probe.go
++++ b/worktree/probe.go
+@@ -78,6 +78,7 @@
+ 	comparableKey         string
+ 	dotGitExists          bool
+ 	dotGitIsDir           bool
++	dotGitIsDirectoryLink bool
+ 	dotGitDanglingLink    bool
+ 	dotGitTarget          string
+ 	dotGitTargetIsDir     bool
+@@ -618,6 +619,14 @@
+ 		result.dotGitIsDir = true
+ 		result.dotGitTarget = filepath.Clean(dotGit)
+ 		result.dotGitTargetIsDir = true
++		if link, err := os.Lstat(dotGit); err == nil && link.Mode()&os.ModeSymlink != 0 {
++			if target, err := filepath.EvalSymlinks(dotGit); err == nil {
++				result.dotGitIsDir = false
++				result.dotGitIsDirectoryLink = true
++				result.dotGitTarget = target
++				result.dotGitTargetParentKey = pathKey(filepath.Dir(target))
++			}
++		}
+ 		result.dotGitTargetKey = pathKey(result.dotGitTarget)
+ 		return result
+ 	}
+--- a/worktree/registration.go
++++ b/worktree/registration.go
+@@ -168,6 +168,10 @@
+ 		return a.commonDir, nil
+ 	}
+ 	if len(matches) == 1 {
++		if probe.dotGitIsDirectoryLink && pathKey(matches[0]) != probe.dotGitTargetKey {
++			return "", fmt.Errorf("resolve worktree Git directory for %s: %w",
++				path, ErrWorktreeRepositoryMismatch)
++		}
+ 		return matches[0], nil
+ 	}
+ 	if len(matches) > 1 {

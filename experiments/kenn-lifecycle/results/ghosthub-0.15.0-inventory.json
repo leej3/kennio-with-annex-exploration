@@ -1,0 +1,23 @@
+{
+  "ghosthub_release": "0.15.0",
+  "macos_version": "27.0.1",
+  "architecture": "arm64",
+  "release_dmg_sha256": "9a28e6bd8baddb17152f2ae150b704a7f23fbb0b031fb9185790c06082c054b4",
+  "bundled_kwt_revision": "e07326dd14cbb5d4310b295bd1829a053868742c",
+  "bundled_kwt_sha256": "0581c9c0229cfcd2c6487aa9e4d3da2541e878554fda23847c93aae1ce08226a",
+  "release_helper": {
+    "registered_annex_project_visible": true,
+    "linked_annex_worktree_visible": false,
+    "gui_warning": "kwt inventory failed on this Mac with status 1.",
+    "retry_restored_annex_worktree": false,
+    "ordinary_linked_worktree_visible": true,
+    "direct_helper_removal": "refused before Git: worktree belongs to a different repository"
+  },
+  "patched_helper": {
+    "linked_annex_worktree_visible": true,
+    "annex_inventory_warning_visible": false,
+    "remove_worktree_action_visible": true
+  },
+  "annex_payload_sha256_after_checks": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
+  "scope": "Native sidebar inventory and action availability, plus direct bundled-helper removal. Both copies used isolated app state and showed a separate tmux lookup warning. No GUI removal or session attachment was performed."
+}

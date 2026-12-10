@@ -1,0 +1,35 @@
+--- a/worktree/inventory_test.go
++++ b/worktree/inventory_test.go
+@@ -284,3 +284,32 @@
+ 		require.Len(b, entries, 37)
+ 	}
+ }
++
++func TestIdentityRequiresDirectorySymlinkToMatchBacklink(t *testing.T) {
++	t.Parallel()
++	root, path := fixture(t)
++	repo := open(t, root, kwtPolicy())
++	identity := worktree.IdentityPolicy{FileName: "kwt-generation", Generate: true}
++	generation, err := repo.EnsureIdentity(t.Context(), path, identity)
++	require.NoError(t, err)
++
++	dotGit := filepath.Join(path, ".git")
++	registration := git(t, path, "rev-parse", "--absolute-git-dir")
++	relative, err := filepath.Rel(path, registration)
++	require.NoError(t, err)
++	require.NoError(t, os.Remove(dotGit))
++	if err := os.Symlink(relative, dotGit); err != nil {
++		t.Skipf("symlinks unavailable: %v", err)
++	}
++	got, err := repo.ReadIdentity(t.Context(), path, identity.FileName)
++	require.NoError(t, err)
++	require.Equal(t, generation, got)
++
++	other := filepath.Join(t.TempDir(), "other")
++	git(t, root, "worktree", "add", "-b", "other", other)
++	otherRegistration := git(t, other, "rev-parse", "--absolute-git-dir")
++	require.NoError(t, os.Remove(dotGit))
++	require.NoError(t, os.Symlink(otherRegistration, dotGit))
++	_, err = repo.ReadIdentity(t.Context(), path, identity.FileName)
++	require.ErrorIs(t, err, worktree.ErrWorktreeRepositoryMismatch)
++}

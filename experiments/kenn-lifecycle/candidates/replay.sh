@@ -1,0 +1,89 @@
+#!/bin/sh
+set -eu
+
+root=$(pwd -P)
+here="$root/experiments/kenn-lifecycle/candidates"
+if [ ! -f "$here/replay.sh" ]; then
+    echo "Run from the research repository root." >&2
+    exit 2
+fi
+case "${1:-}" in
+    git|kwt|forge|forge-annex|ghosthub) target=$1 ;;
+    *) echo "Usage: sh replay.sh git|kwt|forge|forge-annex|ghosthub" >&2; exit 2 ;;
+esac
+if [ "$(uname -s)" = Darwin ] && [ -n "${DEVELOPER_DIR:-}" ]; then
+    SDKROOT=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
+    export SDKROOT
+fi
+mkdir -p results/local
+run=$(mktemp -d "$root/results/local/candidate.XXXXXX")
+printf 'Replay directory: %s\n' "$run"
+
+source_at() {
+    name=$1
+    component="components/$name"
+    revision=$(git -C "$root" ls-tree HEAD "$component" | awk '$1 == "160000" {print $3}')
+    if [ -z "$revision" ] || ! git -C "$root/$component" cat-file -e "$revision^{commit}" 2>/dev/null; then
+        echo "Initialize $component with git submodule update --init." >&2
+        exit 1
+    fi
+    git init -q "$run/$name"
+    git -C "$run/$name" fetch --depth=1 --no-tags "$root/$component" "$revision"
+    git -C "$run/$name" checkout -q --detach FETCH_HEAD
+}
+
+prepare_git() {
+    source_at git
+    make -C "$run/git" -j "${JOBS:-4}" all NO_RUST=YesPlease NO_GETTEXT=YesPlease
+    printf 'Candidate Git wrapper: %s\n' "$run/git/bin-wrappers/git"
+}
+
+annex_executable() {
+    (cd "$root" && pixi run --locked sh -c 'command -v git-annex')
+}
+
+case "$target" in
+    git)
+        prepare_git
+        cd "$run/git/t"
+        ./t2403-worktree-move.sh
+        ./t2405-worktree-submodule.sh
+        ./t2406-worktree-repair.sh
+        ;;
+    kwt)
+        source_at kwt
+        cd "$run/kwt"
+        (cd tools/testbootstrap && go test ./...)
+        go test ./worktree ./internal/git ./internal/lifecycle
+        ;;
+    forge|forge-annex)
+        source_at forge
+        cd "$run/forge"
+        if [ "$target" = forge ]; then
+            go test -count=1 -run '^TestRegisterMovedProjectWorktreeKeepsSessions$' ./internal/server/workspaceapi
+            go test ./internal/db/projecttest
+        else
+            annex=$(annex_executable)
+            prepare_git
+            source_at kwt
+            git apply "$here/forge-annex-fixture.patch"
+            cp go.mod replay.mod
+            cp go.sum replay.sum
+            go mod edit -modfile=replay.mod -replace="go.kenn.io/kwt=$run/kwt"
+            PATH="$run/git/bin-wrappers:${annex%/*}:$PATH" \
+                go test -mod=mod -modfile=replay.mod -count=1 \
+                -run '^TestRegisterMovedProjectWorktreeKeepsSessions$' ./internal/server/workspaceapi
+        fi
+        ;;
+    ghosthub)
+        : "${DEVELOPER_DIR:?Set DEVELOPER_DIR to Xcode 26.0.1 Contents/Developer}"
+        : "${LIBGHOSTTY_ZIG:?Set LIBGHOSTTY_ZIG to the Zig 0.17.0 executable}"
+        annex=$(annex_executable)
+        source_at kwt
+        (cd "$run/kwt" && go build -o "$run/kwt-candidate" ./cmd/kwt)
+        source_at ghosthub
+        cd "$run/ghosthub"
+        GHOSTHUB_TEST_GIT_ANNEX="$annex" make test-kwt-contract \
+            KWT_BINARY_PATH="$run/kwt-candidate" LIBGHOSTTY_ZIG="$LIBGHOSTTY_ZIG"
+        ;;
+esac

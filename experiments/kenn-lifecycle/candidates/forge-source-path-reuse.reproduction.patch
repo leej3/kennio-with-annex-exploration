@@ -1,0 +1,15 @@
+--- a/internal/server/workspaceapi/projects_worktree_test.go
++++ b/internal/server/workspaceapi/projects_worktree_test.go
+@@ -451,8 +451,11 @@
+ 			case "reused source path":
+ 				gitfixture.Run(t, repo.Dir, "worktree", "remove", source)
+ 				gitfixture.Run(t, repo.Dir, "worktree", "add", source, "topic")
+-				_, err := h.registerWorktree(ctx, input)
++				replacement, err := h.registerWorktree(ctx, input)
+ 				require.NoError(t, err)
++				sessions, err := h.db.ListProjectWorktreeTmuxSessions(ctx, replacement.Body.ID)
++				require.NoError(t, err)
++				require.Empty(t, sessions, "replacement at the old path inherited a stored session")
+ 				gitfixture.Run(t, repo.Dir, "worktree", "move", source, destination)
+ 			}
+ 			input.Body.Path = destination
