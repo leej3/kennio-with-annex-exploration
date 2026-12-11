@@ -10,7 +10,7 @@
     "inventory_after_move": "passed",
     "generation_after_move": "preserved",
     "dirty_removal": "refused",
-    "ignored_removal": "refused",
+    "ignored_removal": "refused by the earlier annex-specific build; superseded by the deployment below",
     "clean_removal": "passed",
     "annex_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
     "linked_branch": "preserved",
@@ -24,10 +24,10 @@
   "native_live": {
     "native_ui_open": "passed",
     "pane_cwd": "moved checkout",
-    "native_ui_live_removal": "refused",
+    "native_ui_live_removal": "asked to stop the live session before removal",
     "tmux_session": "preserved",
-    "ignored_file": "preserved",
-    "private_socket_and_inventory": "verified"
+    "private_socket_and_inventory": "verified",
+    "ignored_file_in_live_checkout": "preserved"
   },
   "native_observations": [
     "The linked sidebar row opened a terminal window after the Git worktree move.",
@@ -43,14 +43,13 @@
   "default_install": {
     "bundle": "/Applications/Ghosthub.app",
     "bundle_id": "com.ghosthub",
-    "kwt_version": "cc178d9a1517-annex-edit-guard",
+    "kwt_version": "cc178d9a1517-annex-c295a2b6822e",
     "git_annex_version": "10.20261208",
     "helper": {
       "inventory_after_move": "passed",
       "generation_after_move": "preserved",
       "dirty_removal": "refused",
-      "ignored_removal": "refused",
-      "clean_removal": "passed",
+      "ignored_removal": "removed without force",
       "annex_payload_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd",
       "linked_branch": "preserved",
       "ordinary_datalad_worktree": "created, listed, read, removed with branch preserved",
@@ -66,7 +65,6 @@
       "opened_unlocked_file": "resident bytes",
       "ordinary_git_add": "staged new annex key"
     },
-    "native_live_removal_after_create": "refused; session preserved",
     "local_registry": "existing settings and projects retained",
     "remote_installer_tests": {
       "tests": 21,
@@ -75,17 +73,19 @@
       "coverage": "local provisioner contracts"
     },
     "bundled_ssh_helpers": {
-      "version_tree": "136cf08d56614a4101829c8e5ac2f049761878b2",
+      "version_tree": "c295a2b6822e6dab2fe0d0371bce7cb433b32bd5",
       "sha256": {
-        "darwin-amd64": "c2ded0a8d380b0d43f34b731eca6deb187c330db6f584855ae1ba709857dc804",
-        "darwin-arm64": "c032d32c55e0605062e759b2fd4786508f06e548d48e18ef814cec8e929f4704",
-        "linux-amd64": "47253bc900e526fe3bea72b2c6cb2ff1be3aa1caed09c8a46a679ccd7ad8b4d9",
-        "linux-arm64": "cfc1d3a3cdfbcd61ab12b2777230332049dfe59f3bfcf82539681ed8c2b107f7",
-        "windows-amd64": "ec9a49ad2203fe827c142c25d31645fa71992d38b24dcbd5707a4a58d95be8af",
-        "windows-arm64": "d4755a68a5cbe4eb1546e1a401739572486c020d1db0146de445b5936d0dd862"
+        "darwin-amd64": "728dd2ff4f167a9428006d7e70d555c412eb61dc920e21aeaa4ac0c887de5039",
+        "darwin-arm64": "e4cbd9729d6f00aec128f043c682e303bd0e7bb588b0cdca89ded333a3084509",
+        "linux-amd64": "0855f90cd80abe406b46808264ff4e1f572c4aa29cc378bfc509bbe9c8f3fcce",
+        "linux-arm64": "0fb39532eef3af4e242b73474d547b84596e40b11fcc0b480b9bdddb5b8425b0",
+        "windows-amd64": "0a656a348ec0a38e0a49e96dd76597ed4364bd886ee77cbd95b309092c66338b",
+        "windows-arm64": "3e899311004f8d299fbad62146083ab41732d95d7dd5c040d9b44e187bc72120"
       },
       "macos_arm64_version_handshake": "passed",
-      "other_platforms": "cross-built and Go target verified"
+      "other_platforms": "cross-built and Go target verified",
+      "macos_arm64_loopback_ssh": "transferred the packaged binary over pinned-key OpenSSH; verified SHA-256, version and all 24 CLI cases",
+      "linux_amd64_ssh": "see ghosthub-linux-ssh.json for the Debian host and its process-inspection refusal"
     },
     "native_clean": {
       "native_ui_clean_removal": "passed",
@@ -108,6 +108,36 @@
       "opened_unlocked_file": "resident bytes",
       "ordinary_git_add": "staged new annex key",
       "previous_build": "The earlier create-only helper opened the terminal with the resident unlocked file still containing its pointer."
+    },
+    "scoped_git_sha256": "12b81baf78465ed1230cde1522201955623f94a0e5b35d191f76a6b3c29c550d",
+    "native_live_removal": {
+      "native_ui_open": "passed",
+      "pane_cwd": "moved checkout",
+      "native_ui_live_removal": "asked to stop the live session before removal",
+      "kwt_session_absence_condition": "refused while the session was running",
+      "tmux_session": "preserved",
+      "ignored_file_in_live_checkout": "preserved",
+      "private_socket_and_inventory": "verified"
+    },
+    "removal_parity": {
+      "datasets": [
+        "ordinary Git",
+        "private git-annex"
+      ],
+      "status.showUntrackedFiles": "no",
+      "kwt_entry_points": [
+        "local",
+        "--global",
+        "--if-generation",
+        "--if-session-absent with generation"
+      ],
+      "cli_cases_passed": 24,
+      "native_gui_cases_passed": 6,
+      "clean_and_ignored_only": "removed, with no force option in native Git Trace2 argv",
+      "untracked": "kwt refused; Ghosthub offered Force Remove Worktree and Cancel preserved the file",
+      "branch_tips": "preserved",
+      "shared_object_and_directory_modes": "preserved",
+      "shared_object_sha256": "686c7b6cf51b35eb6934356df88cac6511c5ea0e6c3ed5d9849e3cd04b14e1bd"
     }
   }
 }

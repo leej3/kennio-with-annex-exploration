@@ -64,12 +64,12 @@ def build_kwt(stage, resources):
     run("git", "-C", source, "apply", "--index", HERE / "kwt-daemon-cwd.patch")
     run("git", "-C", source, "apply", "--index", HERE.parent / "candidates/kwt-annex-removal-preflight.patch")
     run("git", "-C", source, "apply", "--index", HERE.parent / "candidates/kwt-annex-create.patch")
-    run("go", "test", "-count=1", "./worktree", "./internal/daemon", "./internal/lifecycle", cwd=source)
-    version = f"{revision[:12]}-annex-edit-guard"
+    run("go", "test", "-count=1", "./worktree", "./internal/daemon", "./internal/discovery", "./internal/lifecycle", cwd=source)
+    remote_revision = build_remote_helpers(source, resources, revision)
+    version = f"{revision[:12]}-annex-{remote_revision[:12]}"
     flags = f"-X go.kenn.io/kwt/internal/cmd.version={version} -X go.kenn.io/kwt/internal/cmd.commit={revision}"
     binary = stage / "kwt-runtime"
     run("go", "build", "-trimpath", "-ldflags", flags, "-o", binary, "./cmd/kwt", cwd=source)
-    remote_revision = build_remote_helpers(source, resources, revision)
     return binary, revision, version, remote_revision
 
 

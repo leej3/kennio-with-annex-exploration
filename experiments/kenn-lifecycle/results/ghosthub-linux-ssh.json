@@ -1,0 +1,21 @@
+{
+  "platform": "Debian Linux amd64",
+  "git": "2.47.3",
+  "kwt_source_tree": "c295a2b6822e6dab2fe0d0371bce7cb433b32bd5",
+  "transferred_helper_sha256": "0855f90cd80abe406b46808264ff4e1f572c4aa29cc378bfc509bbe9c8f3fcce",
+  "repo": "plain Git, default untracked-file setting",
+  "kwt_changes": {
+    "clean": "clean",
+    "ignored_only": "clean",
+    "untracked": "modified, one untracked file"
+  },
+  "kwt_remove": "Refused all three cases because it could not inspect the cwd of live processes owned by the SSH user. All three worktrees and files survived.",
+  "stock_git_remove_separate_controls": {
+    "clean": "removed",
+    "ignored_only": "removed",
+    "untracked": "refused, file and worktree retained"
+  },
+  "branch_and_payload_checks": "All six branch tips and the primary payload survived.",
+  "replay_exit_status": 77,
+  "replay": "sh experiments/kenn-lifecycle/ghosthub/linux-ssh-smoke.sh EXISTING_SSH_ALIAS"
+}

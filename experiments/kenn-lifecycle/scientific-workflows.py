@@ -137,6 +137,12 @@ def compare(root, env, kwt, git, annex):
         check((fresh / "unlocked.bin").read_bytes() == PAYLOAD and
               not git_at(fresh, "status", "--porcelain", "--", "unlocked.bin"),
               "Trusted new branch left a resident unlocked file unmaterialized or dirty")
+    exclude = parent / ".git/info/exclude"
+    exclude.parent.mkdir(exist_ok=True)
+    with exclude.open("a") as excludes:
+        excludes.write("\n/ignored-cache.bin\n")
+    (fresh / "ignored-cache.bin").write_bytes(b"disposable cache\n")
+    check(not git_at(fresh, "status", "--porcelain"), "The scratch cache must be ignored")
     run(parent, kwt, "remove", fresh)
     check(not fresh.exists() and git_at(parent, "rev-parse", "new-study") == original_head,
           "Default clean removal failed to retain the new branch")
@@ -146,8 +152,10 @@ def compare(root, env, kwt, git, annex):
     scratch = linked / "scratch.txt"
     scratch.write_text("unsaved\n")
     check(changes()["summary"]["untracked"] == 1, "Untracked scratch edit omitted")
+    git_at(parent, "config", "--local", "status.showUntrackedFiles", "no")
     check(run(parent, kwt, "remove", linked, ok=False).returncode != 0 and scratch.exists(),
           "Dirty checkout removed")
+    git_at(parent, "config", "--local", "--unset", "status.showUntrackedFiles")
     scratch.unlink()
 
     if annex:
@@ -283,12 +291,12 @@ def compare(root, env, kwt, git, annex):
     check((clone / "payload.bin").read_bytes() == (clone / "child/payload.bin").read_bytes() == PAYLOAD,
           "Independent clone did not reproduce saved bytes")
     return {
-        "new_branch_resident_content_and_clean_removal_verified": True,
+        "new_branch_resident_content_and_ignored_only_removal_verified": True,
         "saved_branch_resident_content_readable_before_first_annex_command": True,
         "child_uninstalled_until_requested": True, "child_pinned_revision_and_bytes_verified": True,
         "kwt_config_trust_and_open_in_real_tmux": True,
         "kwt_inventory_and_clean_status": True, "branch_checked_out_twice": "refused",
-        "dirty_checkout_removal": "refused", "populated_subdataset_removal": "refused",
+        "untracked_removal_with_status_display_disabled": "refused", "populated_subdataset_removal": "refused",
         "kwt_parent_changes_includes_unsaved_child": child_visible,
         "saved_parent_and_child_on_branch": True, "original_branch_and_bytes_preserved": True,
         "independent_clone_reproduced_parent_and_child": True,

@@ -57,7 +57,7 @@ os.execv({tmux!r}, [{tmux!r}, *args])
     path.chmod(0o755)
 
 
-def fixture(app, git):
+def fixture(app, git, *, trace_removal=False, helper=None):
     stage = Path(tempfile.mkdtemp(prefix="gh-check-", dir=OUTPUT))
     case = stage / "case"
     for directory in ("home", "state", "config", "bin"):
@@ -66,6 +66,10 @@ def fixture(app, git):
     socket_dir = Path(tempfile.mkdtemp(prefix="gh-sock-"))
     (stage / "t").symlink_to(socket_dir, target_is_directory=True)
     env = test_environment(case)
+    if trace_removal:
+        trace_config = case / "home/.gitconfig"
+        invoke(env, stage, git, "config", "--file", trace_config, "trace2.eventTarget", stage / "git-events.jsonl")
+        env["GIT_CONFIG_GLOBAL"] = str(trace_config)
     # kwt unsets TMUX_TMPDIR for its standard socket. Bind every fixture
     # tmux client to a private socket, including clients launched by login shells.
     tmux = shutil.which("tmux")
@@ -80,7 +84,7 @@ def fixture(app, git):
                           "--output", stage, "--fixture-only")
     info = json.loads(fixture_json)
     main, linked = Path(info["primary"]), Path(info["linked"])
-    helper = app / "Contents/Helpers/kwt"
+    helper = helper or app / "Contents/Helpers/kwt"
     invoke(env, main, helper, "projects", "add", main, "--json")
 
     def inventory():
@@ -107,6 +111,9 @@ def fixture_env(stage):
     if stage.parent != OUTPUT or not stage.name.startswith("gh-check-"):
         raise ValueError("Expected a prepared results/local/gh-check-* directory")
     env = test_environment(stage / "case")
+    config = stage / "case/home/.gitconfig"
+    if config.exists():
+        env["GIT_CONFIG_GLOBAL"] = str(config)
     env["TMUX_TMPDIR"] = str((stage / "t").resolve(strict=True))
     env["PATH"] = f"{stage / 'case/bin'}:{env['PATH']}"
     return env
@@ -179,10 +186,6 @@ def exercise(stage, info):
     with (main / ".git/info/exclude").open("a") as excludes:
         excludes.write("\n/scratch\n")
     invoke(env, moved, git, "check-ignore", "--", "scratch")
-    invoke(env, main, *remove, failure="contains modified")
-    if scratch.read_bytes() != b"private work in progress\n":
-        raise RuntimeError("Guarded removal lost a local file")
-    scratch.unlink()
     invoke(env, main, *remove)
     verify_removal(info)
     registered = json.loads(invoke(env, main, helper, "list", "--json"))
@@ -215,7 +218,7 @@ def exercise(stage, info):
     if child_head != invoke(env, checkout / "child", git, "rev-parse", "HEAD"):
         raise RuntimeError("Refusal changed the populated subdataset")
     return {"inventory_after_move": "passed", "generation_after_move": "preserved",
-            "dirty_removal": "refused", "ignored_removal": "refused", "clean_removal": "passed",
+            "dirty_removal": "refused", "ignored_removal": "removed without force",
             "annex_payload_sha256": info["payload"], "linked_branch": "preserved",
             "ordinary_datalad_worktree": "created, listed, read, removed with branch preserved",
             "populated_subdataset_removal": "refused and subdataset HEAD preserved"}
@@ -286,11 +289,15 @@ def main():
                           **edit_result}
             elif args.ui_open:
                 check_pane(root, env, active_session, Path(info["moved"]), helper)
+                invoke(env, Path(info["main"]), helper, "remove", "--if-generation", info["generation"],
+                       "--if-session-name", active_session, "--if-session-absent", info["moved"], failure="session")
                 if (Path(info["moved"]) / "scratch").read_bytes() != b"retain this local work\n":
                     raise RuntimeError("Refused UI removal lost an ignored file")
                 result = {"native_ui_open": "passed", "pane_cwd": "moved checkout",
-                          "native_ui_live_removal": "refused", "tmux_session": "preserved",
-                          "ignored_file": "preserved", "private_socket_and_inventory": "verified"}
+                          "native_ui_live_removal": "asked to stop the live session before removal",
+                          "kwt_session_absence_condition": "refused while the session was running",
+                          "tmux_session": "preserved", "ignored_file_in_live_checkout": "preserved",
+                          "private_socket_and_inventory": "verified"}
             else:
                 verify_removal(info)
                 result = {"native_ui_clean_removal": "passed", "linked_branch": "preserved",

@@ -125,11 +125,11 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
   Before the patch, `kwt add` succeeded and `kwt changes` reported a clean checkout, but opening a resident file failed.
   The regression reads both locked and unlocked payloads before any annex command, then uses plain `git add` to stage an edited file. kwt configures the installed git-annex process filter for this checkout and verifies that an unrelated filter and checkout hooks stay disabled.
   [kwt creation patch and native regression](kwt-annex-create.patch)
-- When kwt removes a checkout with a session, it checks the checkout before stopping the session.
-  The patch includes ignored files in that check for a directory-symlink worktree.
-  It also recognizes submodule repositories retained after `git submodule deinit`.
-  Without the patch, both regressions reach session termination before Git refuses removal.
-  With the patch, kwt refuses both requests before suspending the session.
+- When kwt removes a checkout with a managed session, it checks for local work before stopping the session.
+  Ignored-only files follow normal Git removal.
+  An ordinary untracked edit or retained submodule repository can cause Git to refuse cleanup.
+  The preflight catches those conditions while the session is still running.
+  The global project list also needs Git’s own distinction between a main repository and a linked checkout, including when the latter uses a `.git` symlink.
   [kwt patch and tests](kwt-annex-removal-preflight.patch)
 - Git still refuses an in-place worktree move or ordinary removal when submodules are populated.
   For a new workspace, start a new branch at the saved superproject commit and initialize its submodules there.
@@ -176,4 +176,4 @@ The earlier worktree stays available throughout.
 - **Ghosthub UI and lifecycle.** The [personal application replay](../README.md#personal-ghosthub-on-macos) moves a private DataLad checkout with the installed Git, then opens or removes it through the installed application's sidebar.
   The [native overlay](../ghosthub/native-session-removal.patch) tests the session-aware local removal command and its preflight.
   A person drives the native confirmation sheets on replay.
-  Remote workspace and session removal have not been exercised.
+  The [SSH replay](../ghosthub/ssh-removal.py) stages a bundled helper and exercises its removal commands against disposable fixtures.

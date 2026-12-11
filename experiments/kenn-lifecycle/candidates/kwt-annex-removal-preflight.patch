@@ -1,52 +1,59 @@
-diff --git a/internal/lifecycle/removal_test.go b/internal/lifecycle/removal_test.go
-index 0f096eb..9d3735f 100644
---- a/internal/lifecycle/removal_test.go
-+++ b/internal/lifecycle/removal_test.go
-@@ -776,6 +776,43 @@ func TestRemovalServicePreservesConfirmedSessionWhenDirtyWorktreeCannotBeRemoved
- 	assert.DirExists(t, worktreePath)
+diff --git a/internal/discovery/discovery.go b/internal/discovery/discovery.go
+index 0f63318..88b2847 100644
+--- a/internal/discovery/discovery.go
++++ b/internal/discovery/discovery.go
+@@ -648,9 +648,6 @@ func extractWorktreeCandidates(
+ 				if err != nil {
+ 					continue
+ 				}
+-				if candidates[index].isMain {
+-					entry.IsMain = true
+-				}
+ 				results[index] = entry
+ 			}
+ 		}()
+diff --git a/internal/discovery/discovery_test.go b/internal/discovery/discovery_test.go
+index e159e1c..6bc121f 100644
+--- a/internal/discovery/discovery_test.go
++++ b/internal/discovery/discovery_test.go
+@@ -629,6 +629,32 @@ func TestDiscoverGlobalWorktrees_MainAndLinkedWorktrees(t *testing.T) {
+ 	}
  }
  
-+func TestRemovalServiceKeepsSessionWhenDirectorySymlinkCheckoutHasIgnoredFiles(t *testing.T) {
-+	const branch = "guarded-annex"
-+	repositoryPath, worktreePath := removalRepository(t, branch)
-+	dotGit := filepath.Join(worktreePath, ".git")
-+	require.NoError(t, os.Remove(dotGit))
-+	if err := os.Symlink(filepath.Join(repositoryPath, ".git", "worktrees", branch), dotGit); err != nil {
-+		t.Skipf("symlinks unavailable: %v", err)
-+	}
-+	generation, err := openSharedWorktrees(t, git.New(repositoryPath)).EnsureIdentity(t.Context(), worktreePath, shared.IdentityPolicy{FileName: "kwt-generation", Generate: true})
++func TestDiscoverGlobalWorktreesClassifiesDirectorySymlinkFromGitInventory(t *testing.T) {
++	base := t.TempDir()
++	root := filepath.Join(base, "main")
++	repo := initRepoAt(t, root, "")
++	linked := filepath.Join(base, "linked")
++	repo.CreateBranch(t, "topic")
++	require.NoError(t, repo.run("checkout", "main"))
++	repo.CreateWorktree(t, linked, "topic")
++	dotGit := filepath.Join(linked, ".git")
++	data, err := os.ReadFile(dotGit)
 +	require.NoError(t, err)
-+	require.NoError(t, os.WriteFile(filepath.Join(repositoryPath, ".git", "info", "exclude"), []byte("ignored.txt\n"), 0o644))
-+	ignored := filepath.Join(worktreePath, "ignored.txt")
-+	require.NoError(t, os.WriteFile(ignored, []byte("keep me\n"), 0o644))
-+	home := t.TempDir()
-+	registerRemovalRepository(t, home, repositoryPath)
-+	guard := &recordingRemovalSessionGuard{}
++	admin, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
++	require.True(t, ok)
++	require.NoError(t, os.Remove(dotGit))
++	if err := os.Symlink(admin, dotGit); err != nil {
++		t.Skipf("directory symlinks unavailable: %v", err)
++	}
 +
-+	result, err := newFixtureRemovalService(RemovalServiceOptions{
-+		Home: home, SessionGuard: guard,
-+	}).Remove(t.Context(), RemovalRequest{
-+		RepositoryPath: repositoryPath,
-+		Path:           worktreePath, ExpectedGeneration: generation,
-+		Expansion: testExpansion(t),
-+		Session: &RemovalSessionCondition{
-+			SessionName: removalSessionName(t, worktreePath, branch),
-+			ServerPID:   "123", SessionID: "$4", CreatedAt: "1720000000",
-+		},
-+	})
-+
-+	require.Error(t, err)
-+	assert.True(t, service.IsCode(err, service.Conflict))
-+	assert.False(t, result.WorktreeRemoved)
-+	assert.False(t, guard.quiesced)
-+	assert.False(t, guard.terminated)
-+	assert.FileExists(t, ignored)
++	entries, err := DiscoverGlobalWorktrees(base, nil)
++	require.NoError(t, err)
++	require.Len(t, entries, 2)
++	for _, entry := range entries {
++		require.Equal(t, entry.Branch == "main", entry.IsMain)
++	}
 +}
 +
- func TestRemovalServicePreservesNativeDirtyErrorWithoutSessionGuard(t *testing.T) {
- 	repositoryPath, worktreePath := removalRepository(t, "direct-dirty")
- 	generation, err := openSharedWorktrees(t, git.New(repositoryPath)).EnsureIdentity(t.Context(), worktreePath, shared.IdentityPolicy{FileName: "kwt-generation", Generate: true})
-@@ -919,25 +956,32 @@ func TestRemovalServicePreservesConfirmedSessionForInitializedSubmodule(t *testi
+ func TestDiscoverGlobalWorktreesReportsRepositorySnapshotFailure(t *testing.T) {
+ 	baseDir := t.TempDir()
+ 	repoDir := filepath.Join(baseDir, "repo", "main")
+diff --git a/internal/lifecycle/removal_test.go b/internal/lifecycle/removal_test.go
+index 0f096eb..3d921d6 100644
+--- a/internal/lifecycle/removal_test.go
++++ b/internal/lifecycle/removal_test.go
+@@ -919,25 +919,32 @@ func TestRemovalServicePreservesConfirmedSessionForInitializedSubmodule(t *testi
  	)
  	generation, err := openSharedWorktrees(t, git.New(repositoryPath)).EnsureIdentity(t.Context(), worktreePath, shared.IdentityPolicy{FileName: "kwt-generation", Generate: true})
  	require.NoError(t, err)
@@ -95,18 +102,9 @@ index 0f096eb..9d3735f 100644
  
  func TestRemovalServiceResumesSessionWhenCheckoutChangesDuringQuiesce(t *testing.T) {
 diff --git a/worktree/remove.go b/worktree/remove.go
-index ff62045..b54af48 100644
+index ff62045..28a2290 100644
 --- a/worktree/remove.go
 +++ b/worktree/remove.go
-@@ -241,7 +241,7 @@ func (s *Scope) inspectRemoval(ctx context.Context, req RemovalRequest, probes m
- 		}
- 		if !req.Force || req.Conditions != nil && req.Conditions.RequireClean {
- 			args := []string{"status", "--porcelain", "--untracked-files=normal"}
--			if req.IncludeIgnored || req.Conditions != nil && req.Conditions.IncludeIgnored {
-+			if targetProbe.dotGitIsDirectoryLink || req.IncludeIgnored || req.Conditions != nil && req.Conditions.IncludeIgnored {
- 				args = append(args, "--ignored")
- 			}
- 			status, err := s.repo.run(ctx, req.Path, args...)
 @@ -455,6 +455,14 @@ func (s *Scope) removalPreflight(ctx context.Context, req RemovalRequest, probes
  		return check, &ConditionError{Reason: ReasonDirty, Path: req.Path}
  	}
@@ -122,3 +120,50 @@ index ff62045..b54af48 100644
  		out, err := s.repo.run(ctx, req.Path, "submodule", "status", "--recursive")
  		if err != nil {
  			return check, fmt.Errorf("inspect worktree submodules: %w", err)
+diff --git a/worktree/remove_test.go b/worktree/remove_test.go
+index 62b9107..b5b4795 100644
+--- a/worktree/remove_test.go
++++ b/worktree/remove_test.go
+@@ -29,6 +29,42 @@ func removalFixture(t *testing.T) (string, *worktree.Repository, worktree.Remova
+ 	}
+ }
+ 
++func TestRemovalInspectsIgnoredFilesOnlyOnRequest(t *testing.T) {
++	for _, link := range []bool{false, true} {
++		name := "gitfile"
++		if link {
++			name = "directory symlink"
++		}
++		t.Run(name, func(t *testing.T) {
++			root, repo, req := removalFixture(t)
++			if link {
++				dotGit := filepath.Join(req.Path, ".git")
++				require.NoError(t, os.Remove(dotGit))
++				if err := os.Symlink(req.Conditions.ExpectedGitDir, dotGit); err != nil {
++					t.Skipf("directory symlinks unavailable: %v", err)
++				}
++			}
++			require.NoError(t, os.WriteFile(filepath.Join(root, ".git", "info", "exclude"), []byte("ignored.txt\n"), 0o600))
++			require.NoError(t, os.WriteFile(filepath.Join(req.Path, "ignored.txt"), []byte("cache\n"), 0o600))
++			inspect := func(wantDirty bool) {
++				t.Helper()
++				got, err := repo.InspectRemoval(t.Context(), req)
++				require.NoError(t, err)
++				require.Equal(t, wantDirty, got.Dirty)
++			}
++			inspect(false)
++			req.Conditions.IncludeIgnored = true
++			inspect(true)
++			req.Conditions.IncludeIgnored = false
++			req.IncludeIgnored = true
++			inspect(true)
++			req.IncludeIgnored = false
++			require.NoError(t, os.WriteFile(filepath.Join(req.Path, "untracked.txt"), []byte("keep\n"), 0o600))
++			inspect(true)
++		})
++	}
++}
++
+ func TestRemovalRevalidatesConditionsInsideClaim(t *testing.T) {
+ 	t.Parallel()
+ 	for _, kind := range []string{"generation", "head", "backlink", "branch", "repository", "upstream repository", "upstream branch", "staged", "ignored"} {
