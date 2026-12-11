@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-11",
+  "hub_build": "4d6ec428-annex.11",
+  "task": "dandi-archive#nphy",
+  "repository": "dandi/dandi-archive",
+  "expected_pr_title": "Write draft manifests only after the assetsSummary is aggregated; add out-of-sync-manifests audit",
+  "guide_commit": "28a999d197e649eb0024e8fcb6bddcd770406190",
+  "guide_fragment": "#use-a-scientific-workspace",
+  "browser_session": {
+    "httpOnly": true,
+    "secure": true,
+    "sameSite": "Lax",
+    "lifetimeHours": 24,
+    "opaque": true
+  },
+  "runs": [
+    {
+      "browser": "chromium",
+      "version": "153.0.8010.12",
+      "starting_state": "No Forge session",
+      "restored_pr": 3003,
+      "next_pr_without_sign_in": 3022,
+      "pinned_guide_heading_visible": true
+    },
+    {
+      "browser": "chromium",
+      "version": "153.0.8010.12",
+      "starting_state": "Previously accepted session invalidated by hub restart",
+      "restored_pr": 3003,
+      "next_pr_without_sign_in": 3022,
+      "pinned_guide_heading_visible": true
+    },
+    {
+      "browser": "webkit",
+      "version": "26.5",
+      "starting_state": "Previously accepted session cookie expired in the browser",
+      "restored_pr": 3003,
+      "next_pr_without_sign_in": 3022,
+      "pinned_guide_heading_visible": true
+    }
+  ]
+}

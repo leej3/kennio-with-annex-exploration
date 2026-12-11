@@ -163,7 +163,7 @@ It checks the terminal's working directory, branch reuse and removal refusals, e
 The earlier worktree stays available throughout.
 [Comparative probe](../scientific-workflows.py) · [Observed results](../results/scientific-workflows.json)
 
-The personal Forge includes three additional changes that maintainers can review separately.
+The personal Forge includes these additional changes that maintainers can review separately.
 
 - Normal Delete accepts ignored output in ordinary and scientific workspaces while retaining checks for unsaved child work and repositories that own other checkouts.
   [Removal patch](forge-ordinary-removal.patch)
@@ -173,6 +173,8 @@ The personal Forge includes three additional changes that maintainers can review
 - A spoke reads provider task links from the hub that served the PR or issue record.
   The regression exercises both read routes and preserves the existing write behavior.
   [Kata link patch](forge-spoke-pr-kata-links.patch)
+- A signed-out reader who opens a Kata link to the Forge hub can sign in at the destination and continue to the requested PR or file.
+  [Browser sign-in patch](forge-browser-signin.patch)
 
 ## Open cases for reviewers
 

@@ -20,9 +20,14 @@ Its Forge, Kata and Docbank services were all active.
 The Mac is the fleet’s default workspace host.
 Both PR #3010 pages displayed `dandi-archive#nphy` after the Mac regained access to work-code.
 
-On December 11, Safari opened the PR #3003 URL saved in `dandi-archive#nphy` and displayed “missing or invalid API auth token” while signed out.
-After the enrolled Mac signed Safari in to the hub, opening the same saved URL displayed the DANDI Archive PR and its title.
-The [Mac sign-in instructions](README.md) describe how to renew the browser session.
+On December 11, Forge .10 displayed “missing or invalid API auth token” when Safari opened a PR link from Kata while signed out.
+The Debian hub now runs .11.
+The Mac spoke still runs .10 and kept its 12 terminal sessions throughout the hub update.
+In Chromium and WebKit, clicking **PR #3003** in `dandi-archive#nphy` opened the hub’s sign-in form, then displayed the requested DANDI Archive PR at its original URL.
+PR #3022 opened directly in the same browser session.
+The checks covered a fresh browser, a session invalidated by the hub restart, and an expired browser cookie.
+A separate sign-in returned to the requested heading in a revision-pinned guide.
+[Browser results](../experiments/kenn-lifecycle/results/forge-browser-signin.json) · [Sign-in instructions](README.md)
 
 For normal removal, raw Git, kwt, the Ghosthub sidebar and the Forge sidebar all removed clean or ignored-only checkouts in matched plain and private annex fixtures.
 An untracked file blocked removal.
@@ -59,6 +64,12 @@ An independent checkout reproduced all 5,275 versioned Forge source files and 62
 The [previous .9 checks](https://github.com/leej3/kennio-with-annex-exploration/blob/41355819d9861a9ae7ed67cd47d793198abafd3c/deployment/checks.md) retain the earlier observations.
 
 ## Reproduce a result
+
+To check browser sign-in, use a new private window and sign in to Kata.
+Open `dandi-archive#nphy` and click **PR #3003**.
+Sign in on the Forge page and confirm that the PR title begins “Write draft manifests only after the assetsSummary is aggregated”.
+Return to the task and follow **PR #3022**.
+It should open directly.
 
 From the repository root on the installed Mac, run the direct submodule regression and the private dataset replay.
 The older September control is in [the original deployment record](https://github.com/leej3/kennio-with-annex-exploration/blob/ad798f993d2e0af72d5bd8391620d666b6f524b6/deployment/checks.md).

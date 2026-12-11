@@ -1,11 +1,12 @@
 # Use the personal Kenn stack
 
 Open the Forge hub for synced repositories, tasks and pull requests.
-On the enrolled Mac, open **Kenn Forge Sign In** from Spotlight to sign Safari in to the hub.
-Kata links then open their PRs and files directly in that Safari profile.
-If a link shows “missing or invalid API auth token,” open **Kenn Forge Sign In** and reload the original tab.
-Forge’s fleet sign-in lasts up to 24 hours.
-From a terminal, `kenn-forge-web '<Forge hub URL>'` signs in and opens that exact page.
+Open a PR or file link directly from Kata.
+If your hub session has expired, Forge asks you to sign in on that page.
+Use the saved Forge hub credential in your password manager and select **Sign in**.
+Forge opens the requested page in the same tab, including any linked section.
+The browser session lasts up to 24 hours.
+On the enrolled Mac, **Kenn Forge Sign In** in Spotlight and `kenn-forge-web '<Forge hub URL>'` also open Safari through the Mac’s fleet enrollment.
 
 New workspaces default to **Mac work-code**.
 For a local project registered on the Mac, select **Mac work-code** in the hub host menu, then open **Workspaces → New workspace**.
@@ -209,7 +210,7 @@ Keep attachments there that are appropriate for Kata users.
 
 ## Verify or recover
 
-Check both Forge `/healthz` endpoints for the same version, open **New workspace** on the Mac, and verify a task resolves in Kata.
+Check each Forge host’s `/healthz` against its installed version, open **New workspace** on the Mac, and follow a Kata PR link in a signed-out browser to verify the hub’s sign-in and return to the PR.
 Run `git --exec-path`, `git annex version --raw`, `datalad --version`, `kwt version` and `roborev daemon status` on the Mac.
 The [deployment checks](checks.md) include the fixture commands and the live service tests.
 
