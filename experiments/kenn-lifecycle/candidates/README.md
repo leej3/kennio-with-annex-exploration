@@ -163,6 +163,17 @@ It checks the terminal's working directory, branch reuse and removal refusals, e
 The earlier worktree stays available throughout.
 [Comparative probe](../scientific-workflows.py) · [Observed results](../results/scientific-workflows.json)
 
+The personal Forge includes three additional changes that maintainers can review separately.
+
+- Normal Delete accepts ignored output in ordinary and scientific workspaces while retaining checks for unsaved child work and repositories that own other checkouts.
+  [Removal patch](forge-ordinary-removal.patch)
+- When macOS hides a process’s command line, the kernel can still identify some processes as unrelated to Git.
+  Forge can then recover a stale fetch lock while retaining locks that a live Git writer may hold.
+  [macOS lock patch](forge-darwin-fetch-locks.patch)
+- A spoke reads provider task links from the hub that served the PR or issue record.
+  The regression exercises both read routes and preserves the existing write behavior.
+  [Kata link patch](forge-spoke-pr-kata-links.patch)
+
 ## Open cases for reviewers
 
 - **Forge registration and sessions.** The pinned Forge submodule still reproduces the [old-path adoption bug](forge-source-path-reuse.reproduction.patch).

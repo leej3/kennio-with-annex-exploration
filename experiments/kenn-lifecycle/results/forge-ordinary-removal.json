@@ -1,0 +1,143 @@
+{
+  "version": "4d6ec428-annex.10",
+  "forge_revision": "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab",
+  "kwt_source_tree": "c295a2b6822e6dab2fe0d0371bce7cb433b32bd5",
+  "patch_sha256": {
+    "forge-ordinary-removal.patch": "7114c911e5a8a832cea071a3c7c8c2f143a3f0b755658780ef5b3b7e2de9c4b6",
+    "forge-spoke-pr-kata-links.patch": "56a942e299070b6b88d7c73a975c25720b55e37c03631510d767dc61f8968b73",
+    "forge-darwin-fetch-locks.patch": "f42f6e81c9213db6321221fcd562de1ed914747d81889531d29ff12336dace35",
+    "kwt-annex-removal-preflight.patch": "10a0c2b845df24d5972da6e3fec925af56f28105543cd496840a12b5caa8ef28"
+  },
+  "installed_git_sha256": "12b81baf78465ed1230cde1522201955623f94a0e5b35d191f76a6b3c29c550d",
+  "browser_action": "Chromium workspace sidebar, Delete workspace, then Delete workspace confirmation. Captured requests had no force=true parameter.",
+  "isolated_browser": [
+    {
+      "normal_ui_protected_ignored_nested_git_owner": 409,
+      "normal_ui_delete_clean": 204,
+      "normal_ui_delete_ignored_only": 204,
+      "normal_ui_delete_nested_ignored": 204,
+      "normal_ui_delete_untracked_hidden_by_status_config": 409,
+      "untracked_refusal_preserves_running_sessions": true,
+      "workspace_branch_removed": true,
+      "explicit_force_removed_dirty_child": true,
+      "normal_delete_removed_workspace_and_installed_child": true,
+      "original_sources_intact": true,
+      "source": "dataset",
+      "resident_bytes_before_first_annex_command": true,
+      "browser_terminal_cwd_matches_checkout": true,
+      "child_initially_uninstalled": true,
+      "explicit_private_child_get": true,
+      "refusals_preserved_child_and_sessions": true,
+      "ordinary_edit_staged_annex_pointer": true,
+      "explicit_open_materialized_older_unlocked_pointer": true,
+      "separate_directory_content_sibling_verified": true,
+      "clean_unpushed_parent_tip_no_remaining_branch": true,
+      "unlogged_physical_annex_object_preserved": true,
+      "sole_annex_copy_refused": true,
+      "unreachable_origin_refused": true
+    },
+    {
+      "normal_ui_protected_ignored_nested_git_owner": 409,
+      "normal_ui_delete_clean": 204,
+      "normal_ui_delete_ignored_only": 204,
+      "normal_ui_delete_nested_ignored": 204,
+      "normal_ui_delete_untracked_hidden_by_status_config": 409,
+      "untracked_refusal_preserves_running_sessions": true,
+      "workspace_branch_removed": true,
+      "explicit_force_removed_dirty_child": true,
+      "normal_delete_removed_workspace_and_installed_child": true,
+      "original_sources_intact": true,
+      "source": "plain",
+      "resident_bytes_before_first_annex_command": true,
+      "browser_terminal_cwd_matches_checkout": true
+    }
+  ],
+  "registered_move": [
+    {
+      "forge_revision": "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab",
+      "forge_version": "kenn-forge 4d6ec428-annex.10 (4d6ec428f848d809a5ec3555bed40e5f2d1d89ab) built unknown",
+      "binary_sha256": "da8809e2d5af0b2ed6ccc7a1808db7e0adb5199512843e894874258097202b6c",
+      "browser": "153.0.8010.12",
+      "initial_registration": "unchanged release DB worktree ID",
+      "release_session_after_upgrade": "same running pane before and after one-time owner confirmation",
+      "unconfirmed_legacy_runtime_status": 409,
+      "original_record_after_explicit_registration": "same ID at moved path",
+      "runtime_after_reload": "same running session and tmux pane",
+      "layout": "annex directory symlink",
+      "payload_preserved": true
+    },
+    {
+      "forge_revision": "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab",
+      "forge_version": "kenn-forge 4d6ec428-annex.10 (4d6ec428f848d809a5ec3555bed40e5f2d1d89ab) built unknown",
+      "binary_sha256": "da8809e2d5af0b2ed6ccc7a1808db7e0adb5199512843e894874258097202b6c",
+      "browser": "153.0.8010.12",
+      "initial_registration": "unchanged release DB worktree ID",
+      "release_session_after_upgrade": "same running pane before and after one-time owner confirmation",
+      "unconfirmed_legacy_runtime_status": 409,
+      "original_record_after_explicit_registration": "same ID at moved path",
+      "runtime_after_reload": "same running session and tmux pane",
+      "layout": "ordinary gitfile",
+      "payload_preserved": true
+    }
+  ],
+  "spoke_kata_read": {
+    "fixture": "real synthetic enrolled spoke, no local PR row, TLS hub returned a direct Kata link",
+    "test": "TestSpokeReadsMissingPullKataLinksFromHub",
+    "default_and_host_qualified_get": 200,
+    "default_and_host_qualified_post": 404,
+    "permission": "provider-read; writes remain local"
+  },
+  "macos_fetch_locks": {
+    "previously_failing": [
+      "TestBranchSyncFetchRecoversManagedCloneLock",
+      "TestAddAndRefreshPRWorktreeRecoversForcePushedBaseAndFetchLocks"
+    ],
+    "before": "Both failed with a stale fetch ref lock; macOS withheld argv for 85 live processes with unreadable extended names.",
+    "candidate": "Both passed. Darwin uses a long kernel process-name prefix to rule out non-Git processes when argv is unavailable. An ambiguous or Git-like name still stops recovery.",
+    "integration_tests": [
+      "TestIntegrationRecoveryWithLiveGitProcess",
+      "TestIntegrationFetchDiagnosticLocaleIsCommandScoped",
+      "TestIntegrationGitProcessRepositoryLocation",
+      "TestIntegrationEnsureCloneRecoversReportedLocks"
+    ],
+    "result": "All passed. The live writer retained its lock. Recovery removed only the reported abandoned locks."
+  },
+  "enrolled_mac": {
+    "installed_path": "~/.local/opt/kenn/compat/bin/kenn-forge",
+    "digest": "da8809e2d5af0b2ed6ccc7a1808db7e0adb5199512843e894874258097202b6c",
+    "launchd_label": "com.kenn.pilot.forge-mac",
+    "launchd_listener_pid": 81276,
+    "listener_port": 8092,
+    "public_livez": {
+      "http_status": 200,
+      "body": {
+        "status": "ok",
+        "version": "4d6ec428-annex.10",
+        "revision": "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab",
+        "modified": true
+      }
+    },
+    "public_healthz": {
+      "http_status": 503,
+      "body": {
+        "title": "Service Unavailable",
+        "status": 503,
+        "detail": "kenn-forge is still starting",
+        "code": "serviceUnavailable",
+        "details": {
+          "reason": "starting"
+        }
+      }
+    },
+    "installer_result": "Forge 4d6ec428-annex.10 on 127.0.0.1:8092 is waiting for macOS removable-volume approval (readiness HTTP 503).",
+    "rollback_directory": "/Volumes/work-code/workspaces/kenn-workflow-pilot/services/forge-mac/upgrade-bq8g4ppr",
+    "previous_binary_sha256": "683a830a7775d9989345a3aafb773a35625f8a4c5fe58b064de4010397e1e54c",
+    "sqlite_quick_check": "ok",
+    "preserved_rows": {
+      "projects": 2,
+      "workspaces": 1,
+      "workspace_runtime_sessions": 0
+    },
+    "enrolled_browser": "Blocked by the native removable-volume grant during startup. The isolated checks above used the same binary."
+  }
+}

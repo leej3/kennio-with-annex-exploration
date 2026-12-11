@@ -66,9 +66,32 @@ def pending_volume_approval():
     # tccd may keep a single outstanding dialog across restarts at this path.
     predicate = ('subsystem == "com.apple.TCC" AND eventMessage CONTAINS "AUTHREQ_PROMPTING" '
                  'AND eventMessage CONTAINS "kTCCServiceSystemPolicyRemovableVolumes"')
-    recent = run("/usr/bin/log", "show", "--last", "1h", "--style", "compact", "--predicate", predicate,
-                 timeout=20, capture_output=True, text=True).stdout
-    return f"subject=Sub:{{{binary}}}" in recent
+    predicate += f' AND eventMessage CONTAINS "{binary}"'
+    def prompted(window):
+        events = run("/usr/bin/log", "show", "--last", window, "--style", "compact", "--predicate", predicate,
+                     timeout=30, capture_output=True, text=True).stdout
+        return f"subject=Sub:{{{binary}}}" in events
+
+    if prompted("1h"):
+        return True
+    # A previous version at the same path can leave its volume request pending
+    # for hours. Confirm the new service actually waits on that volume too.
+    if not prompted("1d"):
+        return False
+    children = subprocess.run(["/usr/bin/pgrep", "-P", pid], capture_output=True, text=True).stdout.splitlines()
+    for child in children:
+        command = subprocess.run(["/bin/ps", "-p", child, "-o", "comm="], capture_output=True, text=True).stdout.strip()
+        if Path(command).name != "git":
+            continue
+        cwd = subprocess.run(["/usr/sbin/lsof", "-nP", "-a", "-p", child, "-d", "cwd", "-Fn"],
+                             capture_output=True, text=True, timeout=6).stdout.splitlines()
+        if not any(line.startswith("n" + str(mount) + "/") for line in cwd):
+            continue
+        sample = subprocess.run(["/usr/bin/sample", child, "1", "10", "-file", "/dev/stdout"],
+                                capture_output=True, text=True, timeout=6)
+        if sample.returncode == 0 and "strbuf_getcwd " in sample.stdout and "__open_nocancel " in sample.stdout:
+            return True
+    return False
 
 
 def bootstrap(path):

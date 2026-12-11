@@ -50,17 +50,28 @@ async function status(page, path, expected, method, body) {
   return response.body;
 }
 
-test("Follow a moved annex worktree and its live Forge session", async ({ page, request }, testInfo) => {
+for (const annex of [true, false]) {
+test("Follow a moved " + (annex ? "annex" : "plain Git") + " worktree and its live Forge session", async ({ page, request }, testInfo) => {
   const patchedGit = process.env.KENN_PATCHED_GIT;
   expect(patchedGit, "Set KENN_PATCHED_GIT to the candidate Git wrapper printed by replay.sh git").toBeTruthy();
   expect([process.platform, process.arch]).toEqual(["darwin", "arm64"]);
   const output = resolve("results/local");
   mkdirSync(output, { recursive: true });
   const sandbox = mkdtempSync(join(output, "fw-"));
-  const { root, primary, linked } = JSON.parse(run("pixi", [
-    "run", "--locked", "python", "experiments/kenn-lifecycle/reproduce.py",
-    "--fixture-only", "--output", output,
-  ]));
+  test.skip(!annex && !process.env.KENN_PATCHED_FORGE, "The historical release comparison uses the annex fixture.");
+  let root = sandbox, primary = join(root, "primary"), linked = join(root, "linked");
+  if (annex) {
+    ({ root, primary, linked } = JSON.parse(run("pixi", [
+      "run", "--locked", "python", "experiments/kenn-lifecycle/reproduce.py",
+      "--fixture-only", "--output", output,
+    ])));
+  } else {
+    run(patchedGit, ["init", "-q", "-b", "main", primary]);
+    writeFileSync(join(primary, "payload.bin"), "ordinary Git fixture\n");
+    run(patchedGit, ["-C", primary, "add", "payload.bin"]);
+    run(patchedGit, ["-C", primary, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Save fixture"]);
+    run(patchedGit, ["-C", primary, "worktree", "add", "-b", "linked", linked]);
+  }
   const destination = join(root, "relocated", "linked");
   mkdirSync(dirname(destination));
   const originalHash = checksum(join(linked, "payload.bin"));
@@ -78,7 +89,7 @@ test("Follow a moved annex worktree and its live Forge session", async ({ page, 
   const forge = candidate ? resolve(candidate) : release;
   const version = run(forge, ["version"]);
   expect(version).toContain(forgeRevision);
-  if (candidate) expect(version).toContain("annex.9");
+  if (candidate) expect(version).toContain("annex.10");
 
   const port = await loopbackPort();
   const baseURL = "http://127.0.0.1:" + port;
@@ -209,7 +220,7 @@ test("Follow a moved annex worktree and its live Forge session", async ({ page, 
 
     run(resolve(patchedGit), ["-C", primary, "worktree", "move", "--relative-paths", "--", linked, destination], { env });
     expect(existsSync(linked)).toBe(false);
-    expect(lstatSync(join(destination, ".git")).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(destination, ".git")).isSymbolicLink()).toBe(annex);
     expect(checksum(join(destination, "payload.bin"))).toBe(originalHash);
 
     await page.reload();
@@ -254,7 +265,8 @@ test("Follow a moved annex worktree and its live Forge session", async ({ page, 
         } : {}),
         original_record_after_explicit_registration: "same ID at moved path",
         runtime_after_reload: "same running session and tmux pane",
-        annex_payload_preserved: true,
+        layout: annex ? "annex directory symlink" : "ordinary gitfile",
+        payload_preserved: true,
       }, null, 2) + "\n");
       await testInfo.attach("observation", { path: resultPath, contentType: "application/json" });
       return;
@@ -295,7 +307,8 @@ test("Follow a moved annex worktree and its live Forge session", async ({ page, 
       original_pane_survives_move_and_reregistration: true,
       new_record: "new ID with no runtime sessions",
       unregistering_stale_record_stops_original_pane: true,
-      annex_payload_preserved: true,
+      layout: annex ? "annex directory symlink" : "ordinary gitfile",
+        payload_preserved: true,
     };
     const resultPath = testInfo.outputPath("observation.json");
     writeFileSync(resultPath, JSON.stringify(result, null, 2) + "\n");
@@ -305,3 +318,4 @@ test("Follow a moved annex worktree and its live Forge session", async ({ page, 
     await server.stop();
   }
 });
+}

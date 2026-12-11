@@ -161,7 +161,9 @@ The dataset check also verifies the following behavior.
   A clean, unpushed commit on the workspace branch can lose its last branch reference.
   Save wanted workspace commits to another branch or remote before deleting.
   [Workspace removal overlay and tests](candidates/forge-managed-workspace-delete.patch)
-- An ignored measurement, an untracked child file, unique child history, an unlogged annex object or a key with no verified recovery copy makes ordinary Delete return HTTP 409.
+- In plain and annex workspaces, ordinary **Delete** discards ignored files such as Forge’s own `AGENTS.override.md`, including ignored files in installed children.
+  A genuinely untracked file blocks deletion even when `status.showUntrackedFiles=no`.
+  An ignored nested repository that owns a separate checkout, unique child history, an unlogged annex object, or a key with no verified recovery copy also returns HTTP 409.
   The files and the running shell remain available.
   **Force Delete** explicitly discards workspace-local changes and content.
   Both actions refuse to remove a child Git directory that also supports a separate linked checkout.
@@ -185,7 +187,22 @@ A different repository occupying a stale worktree path kept its own configuratio
 
 To check the enrolled Mac service, set `KENN_FORGE_HOME` to its state directory and `KENN_FORGE_TEST_ORIGIN` to its configured public HTTPS origin, then run `npx --no-install playwright test forge-create`.
 The test uses its own new projects on the live service.
-[Browser check](forge-create.spec.mjs) · [Mac .9 staging and readiness](results/forge-workspace-delete.json) · [Earlier .8 comparison](results/forge-fleet-workspaces.json)
+[Browser check](forge-create.spec.mjs) · [Mac .10 browser, fleet and readiness results](results/forge-ordinary-removal.json) · [Historical .9 staging](results/forge-workspace-delete.json) · [Earlier .8 comparison](results/forge-fleet-workspaces.json)
+
+The .10 browser replay clicked **Delete workspace** in the sidebar and confirmed it for both the private DataLad dataset and the ordinary Git control.
+It checked clean, ignored-only and untracked checkouts with the same Git executable.
+Moving either kind of registered checkout kept its original worktree ID and running tmux pane.
+[Ordinary Delete patch](candidates/forge-ordinary-removal.patch) · [Matched removal and move results](results/forge-ordinary-removal.json)
+
+For a provider PR absent from an enrolled spoke’s database, the spoke reads its Kata links from the hub.
+The synthetic fleet test exercised the default and host-qualified routes.
+A local PR continues to use its own links; creating or deleting a link still goes through the owning node.
+[Spoke Kata read patch](candidates/forge-spoke-pr-kata-links.patch)
+
+On macOS, Forge can recover an abandoned fetch lock even when the OS hides a long process name's command line.
+It uses the kernel name prefix only when the prefix rules out Git.
+The native checks also held a real ref lock during a second fetch and verified that it survived.
+[Darwin fetch-lock patch and regressions](candidates/forge-darwin-fetch-locks.patch)
 
 ### How Forge verifies a child can be recovered
 

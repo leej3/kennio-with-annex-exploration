@@ -66,13 +66,16 @@ For a standalone import, fetch the document you selected, copy it with `cp -L` i
 
 **Move a workspace only when its location must change.** From the main checkout, run `git worktree move -- "$old" "$new"` and then `kenn-register-worktree "$new"` for a registered Forge project.
 Refresh Ghosthub.
-If a supported move was interrupted after the directory moved and the old path is vacant, run `git worktree repair "$new"` and verify its branch, contents and session.
-Git itself refuses an in-place move with a populated submodule, including an ordinary Git child.
+If the command is interrupted, keep both locations and the shared Git directory intact.
+The installed Git retains its standard repair command.
+Automatic recovery for an interrupted annex move needs additional changes and is deferred.
+[Recovery assessment](../experiments/kenn-lifecycle/candidates/README.md#personal-git-and-kwt-deployment) Git itself refuses an in-place move with a populated submodule, including an ordinary Git child.
 The annex move patch retains upstream's check.
 In a disposable ordinary Git repository, moving the directory one level deeper and repairing the parent left the child's relative Git metadata path pointing to the wrong directory.
 A recursive move feature would need to update those paths and preserve child state through an interrupted move.
 [Plain Git reproducer](../experiments/kenn-lifecycle/submodule-move.sh) · [Git worktree documentation](https://git-scm.com/docs/git-worktree#_bugs) A second checkout is appropriate when you actually want a second task based on saved work.
 It leaves the original directory, unsaved child edits and terminal in place.
+
 ## Delete a finished workspace
 
 When you choose **Delete workspace** in Forge, you are retiring the task checkout that Forge created.
@@ -85,10 +88,20 @@ An ordinary Git commit saves your change on that branch, so merge it or push it 
 This behavior comes from the official Forge cleanup code and also applies to plain Git projects.
 [Forge cleanup implementation](https://github.com/kenn-io/forge/blob/81d62533e831950e0f2fd824a74daf3811eb9e5e/internal/workspace/manager.go)
 
+Ignored output follows ordinary Git removal rules.
+For example, an ignored `build.log` disappears with the checkout.
+A new file that is neither tracked nor ignored blocks normal removal.
+Both rules apply to ordinary Git repositories and annexes.
+The installed Git also protects untracked files when `status.showUntrackedFiles=no` hides them from your normal status display.
+[Stock and installed Git comparison](../experiments/kenn-lifecycle/results/git-removal-matrix.json)
+
 In the personal build, normal Delete checks the installed children before it closes the shell.
 It looks for edits, local-only commits and annex files whose only confirmed copy is about to go away.
 A refusal at this check leaves the checkout and terminal open.
 Forge checks again before removing the files in case another process changed them.
+With no installed child, normal Delete uses ordinary Git removal.
+With a verified, recoverable installed child, Forge supplies the force flag Git requires to retire the directory tree.
+That path still requires a clean workspace, a matching ownership record and the child recovery checks.
 **Force delete workspace** is the separate choice for discarding local work.
 
 Git history and data can live in different places.
@@ -124,7 +137,8 @@ Install the normal Ghosthub application and replace the shell kwt launchers usin
 The existing registry, names and placement rules carry forward.
 The Git installer selects patched Git and the locked git-annex and DataLad in the shell.
 It carries forward Homebrew Git's system settings and installs the macOS credential helper.
-Keep this checkout and its Pixi environment at a persistent path.
+The installer copies the locked manifests to a versioned directory under `/Volumes/work-code/workspaces/toolchains/kenn-annex` and installs the runtime there.
+Moving the research repository afterward leaves the daily commands usable.
 For daily work, use the normal shell commands.
 The replay scripts also use Pixi’s stock Git as a release control and pass the candidate Git explicitly when testing a patch.
 

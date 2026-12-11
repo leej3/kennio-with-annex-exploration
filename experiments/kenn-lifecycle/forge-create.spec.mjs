@@ -10,7 +10,7 @@ function runLocalConfig(home) {
 
 test("New workspace opens a saved local dataset and a plain Git control", async ({ page }, testInfo) => {
   test.skip(!process.env.KENN_FORGE_TEST_ORIGIN, "Select the local Forge deployment for this integration test.");
-  test.setTimeout(200_000);
+  test.setTimeout(300_000);
   const origin = new URL(process.env.KENN_FORGE_TEST_ORIGIN).origin;
   const local = new URL(origin).hostname === "127.0.0.1";
   if (!local) {
@@ -127,7 +127,42 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
         await page.keyboard.type("pwd -P > " + JSON.stringify(marker));
         await page.keyboard.press("Enter");
         return "";
-      }, { timeout: 12_000, intervals: [1000] }).toBe(realpathSync(checkout));
+      }, { timeout: 30_000, intervals: [1000] }).toBe(realpathSync(checkout));
+      async function normalUIDelete() {
+        await page.goto(origin + "/terminal/" + id);
+        await page.locator(".ws-row.selected").click({ button: "right" });
+        await page.getByRole("menuitem", { name: /^Delete workspace/ }).click();
+        const pending = page.waitForResponse(res => res.request().method() === "DELETE" &&
+          new URL(res.url()).pathname === "/api/v1/workspaces/" + id);
+        await page.getByRole("button", { name: "Delete workspace", exact: true }).click();
+        const response = await pending;
+        expect(new URL(response.url()).searchParams.get("force")).not.toBe("true");
+        return response;
+      }
+      const running = async () => (await runtime()).sessions.filter(s => s.status === "running").map(s => s.key).sort();
+      const originalSessions = await running();
+      expect(originalSessions.length).toBeGreaterThan(0);
+      git(repo, "config", "status.showUntrackedFiles", "no");
+      writeFileSync(join(checkout, "untracked-draft.txt"), "fixture draft");
+      const dirty = await normalUIDelete();
+      expect(dirty.status(), await dirty.text()).toBe(409);
+      expect(await running()).toEqual(originalSessions);
+      expect(readFileSync(join(checkout, "untracked-draft.txt"), "utf8")).toBe("fixture draft");
+      unlinkSync(join(checkout, "untracked-draft.txt"));
+      mkdirSync(join(repo, ".git", "info"), { recursive: true });
+      writeFileSync(join(repo, ".git", "info", "exclude"), "\nAGENTS.override.md\n", { flag: "a" });
+      writeFileSync(join(repo, ".git", "info", "exclude"), "ignored-owners/\n", { flag: "a" });
+      const nested = join(checkout, "ignored-owners", "private-project");
+      git(checkout, "clone", "--quiet", plainChild, nested);
+      const otherCheckout = join(root, basename(repo) + "-other-owner");
+      git(nested, "worktree", "add", "--detach", otherCheckout);
+      const protectedDelete = await normalUIDelete();
+      expect(protectedDelete.status()).toBe(409);
+      expect(await running()).toEqual(originalSessions);
+      expect(git(otherCheckout, "rev-parse", "HEAD")).toBe(git(nested, "rev-parse", "HEAD"));
+      git(nested, "worktree", "remove", otherCheckout);
+      renameSync(nested, join(root, basename(repo) + "-preserved-owner"));
+      writeFileSync(join(checkout, "AGENTS.override.md"), "ignored synthetic agent instructions");
       if (repo === parent) {
         expect(lstatSync(join(checkout, "payload.bin")).isFile()).toBe(true);
         writeFileSync(join(checkout, "payload.bin"), "edited local measurement\n");
@@ -146,12 +181,6 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
           expect((await refused.json()).code).toBe("worktreeDirty");
           expect(await runningSessions()).toEqual(before);
         }
-        writeFileSync(join(parent, ".git", "info", "exclude"), "\nignored-probe.bin\n", { flag: "a" });
-        writeFileSync(join(checkout, "ignored-probe.bin"), "unsaved measurement");
-        await expectRefusal();
-        expect(readFileSync(join(checkout, "ignored-probe.bin"), "utf8")).toBe("unsaved measurement");
-        unlinkSync(join(checkout, "ignored-probe.bin"));
-
         expect(existsSync(join(checkout, "child", ".git"))).toBe(false);
         run(checkout, "datalad", "get", "-s", "origin", "child/payload.bin");
         expect(git(join(checkout, "child"), "config", "--local", "--get", "annex.private")).toBe("true");
@@ -210,10 +239,14 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
         git(plainChild, "fetch", installed, "refs/heads/unpublished:refs/heads/saved-fixture");
         git(installed, "remote", "rename", "origin", "history-backup");
       }
+      const installedAdmin = git(join(checkout, "child"), "rev-parse", "--absolute-git-dir");
+      mkdirSync(join(installedAdmin, "info"), { recursive: true });
+      writeFileSync(join(installedAdmin, "info", "exclude"), "\nignored-child.dat\n", { flag: "a" });
+      writeFileSync(join(checkout, "child", "ignored-child.dat"), "discardable fixture");
       const workspaceBranch = git(checkout, "branch", "--show-current");
       const workspaceTip = git(checkout, "rev-parse", "HEAD");
-      const deleted = await api.delete(apiURL("/workspaces/" + id));
-      expect(deleted.status(), await deleted.text()).toBe(204);
+      const deleted = await normalUIDelete();
+      expect(deleted.status()).toBe(204);
       expect(existsSync(checkout)).toBe(false);
       expect((await api.get(apiURL("/workspaces/" + id))).status()).toBe(404);
       id = undefined;
@@ -225,6 +258,18 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
       }
       expect(readFileSync(join(repo, "payload.bin"), "utf8")).toBe(basename(repo) + "\n");
       expect(readFileSync(join(repo === parent ? child : plainChild, "payload.bin"), "utf8")).toBe(repo === parent ? "child-source\n" : "plain-child\n");
+      for (const variant of ["clean", "ignored-only"]) {
+        const next = await api.post(apiURL("/projects/" + project + "/workspaces"), { data: { branch: variant } });
+        expect(next.status(), await next.text()).toBe(202);
+        id = (await next.json()).id;
+        await expect.poll(async () => (await record()).status, { timeout: 20_000 }).toBe("ready");
+        checkout = (await record()).worktree_path;
+        if (variant === "ignored-only") writeFileSync(join(checkout, "AGENTS.override.md"), "fixture");
+        const removed = await normalUIDelete();
+        expect(removed.status()).toBe(204);
+        expect(existsSync(checkout)).toBe(false);
+        id = undefined;
+      }
       // The second workspace proves explicit Force discards a dirty child
       // while preserving the project's original checkout and the child source.
       const second = await api.post(apiURL("/projects/" + project + "/workspaces"), { data: { branch: "force-workspace" } });
@@ -240,17 +285,17 @@ test("New workspace opens a saved local dataset and a plain Git control", async 
       expect(existsSync(checkout)).toBe(false);
       id = undefined;
       expect(readFileSync(join(repo, "payload.bin"), "utf8")).toBe(basename(repo) + "\n");
-      observations.push({ workspace_branch_removed: true, explicit_force_removed_dirty_child: true, normal_delete_removed_workspace_and_installed_child: true, original_sources_intact: true, source: basename(repo), resident_bytes_before_first_annex_command: true,
-        browser_terminal_cwd_matches_checkout: true, ...(repo === parent ? { child_initially_uninstalled: true, explicit_private_child_get: true, normal_delete_preserved_ignored_file: true, refusals_preserved_child_and_sessions: true, ordinary_edit_staged_annex_pointer: true, explicit_open_materialized_older_unlocked_pointer: true, separate_directory_content_sibling_verified: true, clean_unpushed_parent_tip_no_remaining_branch: true, unlogged_physical_annex_object_preserved: true, sole_annex_copy_refused: true, unreachable_origin_refused: true } : {}) });
+      observations.push({ normal_ui_protected_ignored_nested_git_owner: 409, normal_ui_delete_clean: 204, normal_ui_delete_ignored_only: 204, normal_ui_delete_nested_ignored: 204, normal_ui_delete_untracked_hidden_by_status_config: 409, untracked_refusal_preserves_running_sessions: true, workspace_branch_removed: true, explicit_force_removed_dirty_child: true, normal_delete_removed_workspace_and_installed_child: true, original_sources_intact: true, source: basename(repo), resident_bytes_before_first_annex_command: true,
+        browser_terminal_cwd_matches_checkout: true, ...(repo === parent ? { child_initially_uninstalled: true, explicit_private_child_get: true, refusals_preserved_child_and_sessions: true, ordinary_edit_staged_annex_pointer: true, explicit_open_materialized_older_unlocked_pointer: true, separate_directory_content_sibling_verified: true, clean_unpushed_parent_tip_no_remaining_branch: true, unlogged_physical_annex_object_preserved: true, sole_annex_copy_refused: true, unreachable_origin_refused: true } : {}) });
     } finally {
       restoreContent?.();
       if (id) {
         // IDs are allocated by this test, including on the live deployment.
         const deleted = await api.delete(apiURL("/workspaces/" + id + "?force=true"));
-        expect(deleted.status(), await deleted.text()).toBe(204);
+        expect(deleted.status()).toBe(204);
       }
       const removed = await api.delete(apiURL("/projects/" + project));
-      expect(removed.status(), await removed.text()).toBe(204);
+      expect(removed.status()).toBe(204);
     }
   }
   writeFileSync(testInfo.outputPath("observation.json"), JSON.stringify(observations, null, 2) + "\n");

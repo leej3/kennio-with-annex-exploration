@@ -17,6 +17,9 @@ git -C "$out/forge" apply "$patches/forge-untracked-project.patch"
 git -C "$out/forge" apply "$patches/forge-workspace-removal.patch"
 git -C "$out/forge" apply "$patches/forge-managed-clone-annex.patch"
 git -C "$out/forge" apply "$patches/forge-managed-workspace-delete.patch"
+git -C "$out/forge" apply "$patches/forge-ordinary-removal.patch"
+git -C "$out/forge" apply "$patches/forge-spoke-pr-kata-links.patch"
+git -C "$out/forge" apply "$patches/forge-darwin-fetch-locks.patch"
 git -C "$out/kwt" apply "$patches/kwt-annex-create.patch"
 git -C "$out/kwt" apply "$patches/kwt-annex-removal-preflight.patch"
 
@@ -34,8 +37,11 @@ make frontend githubapp-frontend
 revision=$(git rev-parse HEAD)
 go test -mod=mod -modfile=candidate.mod -count=1 ./internal/db/projecttest ./internal/server/workspaceapi
 go test -mod=mod -modfile=candidate.mod -count=1 ./internal/workspace -run 'Delete|Removal|Cleanup|TestManagedIssueAnnexCloneStartsWithoutPayload|TestManagedCloneWorktreeConfigMigratesExistingBareSettings'
+go test -mod=mod -modfile=candidate.mod -count=1 ./internal/server -run '^TestSpokeReadsMissingPullKataLinksFromHub$'
+go test -tags=integration -mod=mod -modfile=candidate.mod -count=1 ./internal/gitclone -run 'TestIntegration(RecoveryWithLiveGitProcess|EnsureCloneRecoversReportedLocks)'
+go test -mod=mod -modfile=candidate.mod -count=1 ./internal/workspace -run '^Test(BranchSyncFetchRecoversManagedCloneLock|AddAndRefreshPRWorktreeRecoversForcePushedBaseAndFetchLocks)$'
 go build -trimpath -mod=mod -modfile=candidate.mod \
-    -ldflags="-s -w -X main.version=4d6ec428-annex.9 -X main.commit=$revision" \
+    -ldflags="-s -w -X main.version=4d6ec428-annex.10 -X main.commit=$revision" \
     -o "$out/kenn-forge" ./cmd/kenn-forge
 "$out/kenn-forge" version
 printf 'Personal Forge binary: %s/kenn-forge\n' "$out"
