@@ -1,0 +1,78 @@
+From 81c677341ed99cce21b3d0743e6675b48ee9d3c3 Mon Sep 17 00:00:00 2001
+From: Iliass Ayaou <iayaou@groupbees.fr>
+Date: Mon, 7 Dec 2026 21:24:54 +0100
+Subject: [PATCH] worktree remove: ignore status.showUntrackedFiles
+
+Without --force, "git worktree remove" refuses to remove a worktree
+that has untracked files or changes to tracked files.  It runs "git
+status --porcelain --ignore-submodules=none" in the worktree and
+refuses if anything is printed.  That "git status" reads
+status.showUntrackedFiles, so when the variable is set to "no",
+untracked files are not listed and the worktree is removed together
+with them.
+
+Relying on what the user's "git status" shows is not safe here.  The
+variable controls how untracked files are displayed, and
+git-worktree(1) says that a worktree with untracked files is removed
+only with --force.
+
+Pass --untracked-files=normal, the same way --ignore-submodules=none
+already overrides the submodule ignore settings, and update the
+comment.  "normal" is enough, since the check only looks at whether
+anything is printed.  Users who set the variable to "no" now need
+--force to remove a worktree that has untracked files.
+
+Signed-off-by: Iliass Ayaou <iayaou@groupbees.fr>
+---
+ builtin/worktree.c       | 13 ++++---------
+ t/t2403-worktree-move.sh |  6 ++++++
+ 2 files changed, 10 insertions(+), 9 deletions(-)
+
+diff --git a/builtin/worktree.c b/builtin/worktree.c
+index 77ecd0f71f..af104c6a21 100644
+--- a/builtin/worktree.c
++++ b/builtin/worktree.c
+@@ -1360,14 +1360,9 @@ static int move_worktree(int ac, const char **av, const char *prefix,
+ 
+ /*
+  * Note, "git status --porcelain" is used to determine if it's safe to
+- * delete a whole worktree. "git status" does not ignore user
+- * configuration, so if a normal "git status" shows "clean" for the
+- * user, then it's ok to remove it.
+- *
+- * This assumption may be a bad one. We may want to ignore
+- * (potentially bad) user settings and only delete a worktree when
+- * it's absolutely safe to do so from _our_ point of view because we
+- * know better.
++ * delete a whole worktree. Untracked files and changes in submodules
++ * are asked for explicitly, so that status.showUntrackedFiles and the
++ * submodule ignore settings cannot hide them.
+  */
+ static void check_clean_worktree(struct worktree *wt,
+ 				 const char *original_path)
+@@ -1389,7 +1384,7 @@ static void check_clean_worktree(struct worktree *wt,
+ 		     GIT_WORK_TREE_ENVIRONMENT, wt->path);
+ 	strvec_pushl(&cp.args, "status",
+ 		     "--porcelain", "--ignore-submodules=none",
+-		     NULL);
++		     "--untracked-files=normal", NULL);
+ 	cp.git_cmd = 1;
+ 	cp.dir = wt->path;
+ 	cp.out = -1;
+diff --git a/t/t2403-worktree-move.sh b/t/t2403-worktree-move.sh
+index 69768c1207..fc3d4b26c9 100755
+--- a/t/t2403-worktree-move.sh
++++ b/t/t2403-worktree-move.sh
+@@ -175,6 +175,12 @@ test_expect_success 'remove worktree with untracked file' '
+ 	test_must_fail git worktree remove destination
+ '
+ 
++test_expect_success 'remove worktree with untracked file and status.showUntrackedFiles=no' '
++	test_config status.showUntrackedFiles no &&
++	test_must_fail git worktree remove destination &&
++	test_path_is_file destination/untracked
++'
++
+ test_expect_success 'force remove worktree with untracked file' '
+ 	git worktree remove --force destination &&
+ 	test_path_is_missing destination

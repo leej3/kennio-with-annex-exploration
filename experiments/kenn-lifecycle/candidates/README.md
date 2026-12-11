@@ -6,7 +6,7 @@ The upstream base identifies the exact changes under review.
 
 | Submodule | Upstream base | Candidate changes |
 | --- | --- | --- |
-| [Git fork](https://github.com/leej3/git/tree/annex-worktree-compatibility) | [03b41523](https://github.com/git/git/tree/03b41523c576f26ad34085378717a0c1b287470f) (2.56.1) | [Verify the directory symlink on removal](https://github.com/leej3/git/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997), [preserve it on move](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8), and [protect ignored files](https://github.com/leej3/git/commit/9e996f6995a53811b97d6b780d504dc56bef1588). |
+| [Git fork at the deployment pin](https://github.com/leej3/git/tree/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8) | [03b41523](https://github.com/git/git/tree/03b41523c576f26ad34085378717a0c1b287470f) (2.56.1) | [Accept a verified directory symlink on removal](https://github.com/leej3/git/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997) and [preserve it on move](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8). The deployment also applies the two Git patches described below. |
 | [kwt fork](https://github.com/leej3/kwt/tree/annex-worktree-compatibility) | [fb10b155](https://github.com/kenn-io/kwt/tree/fb10b1556ccdfbba8da4e51b71eabab1a734fd20) | [Validate the worktree's directory symlink and backlink](https://github.com/leej3/kwt/commit/cc178d9a1517127648829f81f8e4639b91130bb6). |
 | [Forge fork](https://github.com/leej3/forge/tree/annex-worktree-compatibility) | [81d62533](https://github.com/kenn-io/forge/tree/81d62533e831950e0f2fd824a74daf3811eb9e5e) | [Retain the record and stored session when the same checkout is registered at its new path](https://github.com/leej3/forge/commit/4d6ec428f848d809a5ec3555bed40e5f2d1d89ab). |
 | [Ghosthub fork](https://github.com/leej3/ghosthub/tree/annex-worktree-compatibility) | [606097a9](https://github.com/kenn-io/ghosthub/tree/606097a9b45e4db08d1081239c0cb90ff17a1022) | [Add the private git-annex fixture to the Swift inventory contract suite](https://github.com/leej3/ghosthub/commit/a617f5eb7a8630ea96da79cd17bba6a3a25ea89e). |
@@ -20,7 +20,16 @@ git -C components/kwt log --oneline fb10b1556ccdfbba8da4e51b71eabab1a734fd20..HE
 git -C components/kwt format-patch --stdout fb10b1556ccdfbba8da4e51b71eabab1a734fd20..HEAD
 ~~~
 
-Use `--deepen=3` for the three-commit Git series.
+The Git pin contains two fork commits.
+The fork branch also has a later experiment that changes ignored-file removal.
+Use the pinned commit as the revision when exporting the Git series.
+
+For a removal-only review, check out the first commit (`90a34eb`) in a disposable source copy, apply `git-worktree-symlink-backlink.patch`, build Git, and run `./t2403-worktree-move.sh` from the source tree’s `t` directory.
+All 36 tests passed in this configuration.
+In a fresh private DataLad fixture, this build removed a clean annex checkout and retained its payload and branch.
+An ordinary move still returned Git’s original directory-symlink error.
+The move commit (`953464a`) applies afterward.
+The deployment also applies the independent upstream untracked-file patch.
 The candidate commits retain their upstream parents.
 For an upstream pull request, the head is the candidate branch in the component fork and the base is in the upstream project.
 
@@ -32,7 +41,7 @@ The [replay script](replay.sh) builds the commits pinned by the current research
 
 Use Apple Silicon macOS with Git, Make, a macOS compiler and SDK, and Go with toolchain downloads enabled.
 The Go modules require 1.27.4.
-The two annex runs also use Pixi.
+The Git and annex fixtures also use Pixi.
 The current osx-arm64 lock selects git-annex 10.20261208 and requires macOS 15 or later.
 The September wheel used in the earlier comparisons remains reproducible at [the previous deployment revision](https://github.com/leej3/kennio-with-annex-exploration/tree/ad798f993d2e0af72d5bd8391620d666b6f524b6).
 Run `sh experiments/kenn-lifecycle/submodule-annex-info.sh` to check cwd discovery inside the installed child of a linked worktree.
@@ -74,7 +83,7 @@ They need no live projects, provider credentials, or data hub.
 
 | Check | Before the candidate | With the candidate |
 | --- | --- | --- |
-| Git move, removal, and ignored files | Each added regression failed when its corresponding implementation change was omitted. | The final series passed 37 move/removal tests, 10 submodule tests, and 26 repair tests. The [DataLad run](../results/git-2.56.1-candidate.json) moved the annex checkout, refused both dirty and ignored-file removal, then removed the clean checkout and retained its shared payload and branch. |
+| Git move and removal | Stock 2.56.1 rejects the annex `.git` directory symlink. In a plain checkout it discards ignored files and can also discard untracked files when `status.showUntrackedFiles=no`. | The installed Git moved a private annex checkout and removed an ignored-only checkout. Both plain and annex worktrees refused genuinely untracked files with either status setting. Native tests passed for move/removal (38), submodules (10 plus one known upstream breakage), and standard repair (26). [Comparison](../results/git-removal-matrix.json) · [DataLad result](../results/workstation-lifecycle.json) |
 | kwt ownership | The added test failed with a worktree repository mismatch. The helper shipped with Ghosthub also omitted the annex worktree. | The kwt test bootstrap, worktree, Git, and lifecycle packages passed. The same private annex was visible through the candidate helper. |
 | Forge re-registration | The native test found a newly allocated ID after the move. | The relocation regression and project database suite passed. An earlier run passed the full workspace API suite. One repeat under concurrent compilation failed the tmux hook-enrichment test, which passed when rerun by itself. The direct git-annex variation preserved the record ID and stored session association with candidate Git and kwt. |
 | Ghosthub contract | The new native test failed using the helper shipped with Ghosthub 0.15.0. Inventory returned status 1 and no worktrees. This matches the [released app's sidebar](../README.md#ghosthub-release-on-macos). | All 19 contract tests passed with candidate kwt, Xcode 26.0.1, and Zig 0.17.0 on macOS 27.0.1 arm64. The new annex test asserted the linked branch, resolved path, and session name. |
@@ -88,7 +97,7 @@ Set `GHOSTHUB_RUN_PINNED_KWT_CONTRACT_TESTS=1`, point `GHOSTHUB_TEST_GIT_ANNEX` 
 
 ## Personal Git and kwt deployment
 
-The deployment adds three local Git and kwt patches to the fork commits in the table above.
+The deployment applies the Git and kwt patches below to the pinned fork commits.
 The replay builds both components, runs their regression tests, and checks worktree creation, editing, movement and removal.
 Run it from the research repository root with tmux available.
 
@@ -96,12 +105,22 @@ Run it from the research repository root with tmux available.
 sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
 ~~~
 
-- Git renames a worktree, updates its `.git` symlink, then writes the backlink in the main repository.
-  If the move stops between those steps, run the deployed Git from the main checkout with `git worktree repair /path/to/moved-checkout`.
-  The patch recognizes both interrupted states, preserves the symlink and replaces the backlink atomically.
-  It requires the old checkout path to be vacant and the symlink to match this repository's registration.
-  Native tests cover retry, a live copy, an unrelated dangling link and a replacement checkout with its own valid `.git` file at the old path.
-  [Git patch and tests](git-annex-worktree-repair.patch)
+- Git accepts a linked checkout’s `.git` directory symlink for removal and move when it resolves to that checkout’s registered administration directory and the `gitdir` backlink names the checkout’s `.git` entry.
+  The move commit preserves the symlink when the checkout changes depth.
+  The comparison also verifies the shared object’s contents and file and directory permissions.
+  [Backlink check and regression](git-worktree-symlink-backlink.patch) · [Plain Git and private annex comparison](../git-removal-matrix.py)
+- Iliass Ayaou’s independent patch makes ordinary removal check for untracked files even when `status.showUntrackedFiles=no`.
+  Git still discards ignored-only files.
+  The patch applies to both plain and annex checkouts.
+  On December 10, 2026 the proposal was open.
+  The implementations in official Git `maint` (03b41523), `master` (effcdde3) and `next` (237ac43c) still used the configured status display.
+  [Upstream proposal and author](https://github.com/gitgitgadget/git/pull/2354) · [Exact deployed patch](git-worktree-untracked-2354.patch)
+- Interrupted annex moves need a separate recovery design.
+  The experimental repair patch scans registrations, handles two interruption points and replaces the backlink atomically.
+  It changes four files (+183/−16 lines, including tests).
+  It is kept here for independent review.
+  The installed Git supports an ordinary move and ships the standard Git repair implementation.
+  [Deferred repair patch](git-annex-worktree-repair.patch)
 - When kwt checks out a saved branch in an initialized annex, it prepares the shared local object store for that worktree.
   Before the patch, `kwt add` succeeded and `kwt changes` reported a clean checkout, but opening a resident file failed.
   The regression reads both locked and unlocked payloads before any annex command, then uses plain `git add` to stage an edited file. kwt configures the installed git-annex process filter for this checkout and verifies that an unrelated filter and checkout hooks stay disabled.
@@ -116,7 +135,7 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
   For a new workspace, start a new branch at the saved superproject commit and initialize its submodules there.
   The fixture verifies the saved child commit and its file contents, reads the shared annex payload from both linked checkouts, and checks that an unsaved child file stays at the source.
   Each checkout has its own branch and worktree registration.
-  [Fixture and commands](../reproduce.py), [recorded result](../results/personal-lifecycle.json)
+  [Fixture and commands](../reproduce.py), [installed Git result](../results/workstation-lifecycle.json)
 
 ### Working on a dataset
 

@@ -23,11 +23,11 @@ pixi run --locked python experiments/kenn-lifecycle/reproduce.py --git "$candida
 ~~~
 
 The candidate run checks the .git symlink and hashes the annex payload after moving.
-It checks that Git refuses to remove the worktree while it contains untracked or ignored files, and that clean removal preserves the shared payload and branch.
+It verifies that Git refuses untracked files, removes ignored-only and clean checkouts, and preserves the shared payload and branch.
 The populated submodule control uses a DataLad subdataset and verifies that both versions of Git refuse move and removal.
-[Locked Git result](results/pixi-baseline.json), [candidate Git result](results/git-2.56.1-candidate.json)
+[Stock Git result](results/pixi-baseline.json), [installed Git result](results/workstation-lifecycle.json), [removal comparison](results/git-removal-matrix.json)
 
-The [personal deployment replay](candidates/README.md#personal-git-and-kwt-deployment) also checks interrupted moves and combines an annex dataset with a populated Git submodule.
+The [personal deployment replay](candidates/README.md#personal-git-and-kwt-deployment) compares a normal move and removal on plain and annex checkouts and combines an annex dataset with a populated Git submodule.
 To open the saved state of such a superproject at a second path, run the following from its current checkout.
 Choose an unused path and a new branch name.
 

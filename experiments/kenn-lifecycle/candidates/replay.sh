@@ -34,9 +34,8 @@ source_at() {
 
 prepare_git() {
     source_at git
-    if [ "$target" = personal-lifecycle ]; then
-        git -C "$run/git" apply "$here/git-annex-worktree-repair.patch"
-    fi
+    git -C "$run/git" apply "$here/git-worktree-symlink-backlink.patch"
+    git -C "$run/git" apply "$here/git-worktree-untracked-2354.patch"
     make -C "$run/git" -j "${JOBS:-4}" all NO_RUST=YesPlease NO_GETTEXT=YesPlease
     printf 'Candidate Git wrapper: %s\n' "$run/git/bin-wrappers/git"
 }
@@ -54,6 +53,8 @@ case "$target" in
             ./t2405-worktree-submodule.sh
             ./t2406-worktree-repair.sh
         )
+        pixi run --locked python experiments/kenn-lifecycle/git-removal-matrix.py \
+            --candidate "$run/git/bin-wrappers/git"
         if [ "$target" = personal-lifecycle ]; then
             source_at kwt
             git -C "$run/kwt" apply "$here/kwt-annex-create.patch"
@@ -69,7 +70,7 @@ case "$target" in
             pixi run --locked python experiments/kenn-lifecycle/scientific-workflows.py \
                 --git "$run/git/bin-wrappers/git" --kwt "$run/kwt-candidate"
             pixi run --locked python experiments/kenn-lifecycle/reproduce.py \
-                --git "$run/git/bin-wrappers/git" --patched --repair
+                --git "$run/git/bin-wrappers/git" --patched
         fi
         ;;
     kwt)

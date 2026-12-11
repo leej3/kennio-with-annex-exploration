@@ -114,15 +114,18 @@ def main():
         with (primary / ".git" / "info" / "exclude").open("a", encoding="utf-8") as excludes:
             excludes.write("\n/scratch\n")
         git(destination, "check-ignore", "scratch")
-        git(primary, "worktree", "remove", "--", str(destination), custom=True, expect="contains modified")
-        if scratch.read_bytes() != b"preserve\n":
-            raise RuntimeError("Removal destroyed the ignored scratch file")
-        scratch.unlink()
         git(primary, "worktree", "remove", "--", str(destination), custom=True)
         if destination.exists():
-            raise RuntimeError("Checkout still exists after removal")
+            raise RuntimeError("Ignored-only checkout still exists after removal")
+        clean = root / "clean"
+        git(primary, "worktree", "add", "--detach", str(clean), custom=True)
+        git(clean, "annex", "info")
+        verify_checkout(clean)
+        git(primary, "worktree", "remove", "--", str(clean), custom=True)
+        if clean.exists():
+            raise RuntimeError("Clean checkout still exists after removal")
         observations.update(move="passed", dirty_removal="refused",
-                            ignored_removal="refused", clean_removal="passed")
+                            ignored_removal="removed", clean_removal="passed")
     else:
         git(primary, "worktree", "move", "--", str(linked), str(destination), custom=True, expect="is not a .git file")
         git(primary, "worktree", "remove", "--", str(linked), custom=True, expect="is not a .git file")
@@ -133,17 +136,17 @@ def main():
 
     if (primary / "payload.bin").read_bytes() != payload or git(primary, "rev-parse", "refs/heads/linked").stdout.strip() != head:
         raise RuntimeError("Shared payload or linked branch changed")
-    superproject = primary if args.repair else root / "superproject"
+    superproject = primary if args.patched else root / "superproject"
     child = superproject / "child"
     submodule_worktree = root / "submodule-worktree"
-    if not args.repair:
+    if not args.patched:
         invoke(["datalad", "create", "--no-annex", str(superproject)], env)
     invoke(["datalad", "create", "--no-annex", "-d", str(superproject), str(child)], env)
     child_payload = b"Reproducible child dataset.\n"
     (child / "measurement.txt").write_bytes(child_payload)
     invoke(["datalad", "save", "-r", "-d", str(superproject), "-m", "Record the child measurement"], env)
     git(superproject, "worktree", "add", "-b", "submodule-control", str(submodule_worktree))
-    if args.repair:
+    if args.patched:
         git(submodule_worktree, "annex", "info")
         verify_checkout(submodule_worktree)
     git(
@@ -165,7 +168,7 @@ def main():
     second = root / "second checkout"
     source_commit = git(submodule_worktree, "rev-parse", "HEAD").stdout.strip()
     git(superproject, "worktree", "add", "-b", "second-checkout", str(second), source_commit, custom=True)
-    if args.repair:
+    if args.patched:
         git(second, "annex", "info")
         verify_checkout(second)
         observations["annex_with_subdataset"] = "both linked datasets can read the shared annex payload"
