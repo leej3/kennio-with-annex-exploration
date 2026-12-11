@@ -133,10 +133,23 @@ def agent_reply(api, path, tmux, command, checkout):
     spec = api(path + "/runtime/sessions/" + session["key"] + "/attach-spec")
     assert spec["session_key"] == session["key"] and spec["target_key"] == "codex"
     tmux_target = "=" + spec["tmux_session"] + ":"
-    left, right = (secrets.randbelow(900) + 100 for _ in range(2))
-    prompt = f"Reply with KENN followed by a slash and the sum of {left} and {right}. Use mental arithmetic."
-    expected = f"KENN/{left + right}"
-    deadline = time.monotonic() + 120
+    payload = (checkout / "child" / FILE).read_bytes()
+    assert hashlib.sha256(payload).hexdigest() == DIGEST
+    nonce = secrets.token_hex(16)
+    proof = hashlib.sha256(nonce.encode("ascii") + payload).hexdigest()[:24]
+    prompt = (
+        'Run /usr/bin/python3 "$HOME/.codex/skills/work-code-storage/scripts/check_work_code.py" '
+        f'--path "$PWD/child/{FILE}". If it reports ready, use Python to read child/{FILE} in binary mode. '
+        f'Compute its byte count, full SHA-256, and the first 24 hex digits of SHA-256 of the ASCII '
+        f'string {nonce} immediately followed by the unchanged file bytes. Use the file on disk. '
+        'Make no edits. Use the KENN-READ marker only for your final reply. Give one plain line '
+        'with these space-separated fields: '
+        'KENN-READ, byte count in decimal, full lowercase SHA-256, and the 24-digit proof.'
+    )
+    # A fresh proof checks that the agent opened the payload even though the
+    # annex symlink itself contains the file size and the ordinary digest.
+    answer = f"KENN-READ{len(payload)}{DIGEST}{proof}"
+    deadline = time.monotonic() + 240
     submitted = False
     while time.monotonic() < deadline:
         for line in command([*tmux, "list-panes", "-t", tmux_target, "-F", "#{pane_id}\t#{pane_current_path}"]).splitlines():
@@ -160,11 +173,13 @@ def agent_reply(api, path, tmux, command, checkout):
                 assert reply["initial_message"]["state"] == "delivered"
                 submitted = True
                 print("Forge delivered the prompt to the Codex session.", flush=True)
-            if submitted and expected in screen:
-                print("Built-in Codex returned the expected answer in the workspace terminal.", flush=True)
-                return
+            if submitted and "•" + answer in "".join(screen.split()):
+                receipt = {"target": session["target_key"], "byte_count": len(payload), "sha256": DIGEST,
+                           "challenge_ascii": nonce, "challenge_sha256_prefix": proof}
+                print("Verified Forge agent file read:", json.dumps(receipt, sort_keys=True), flush=True)
+                return receipt
         time.sleep(1)
-    raise RuntimeError("No verified Codex reply before timeout")
+    raise RuntimeError("Codex did not return the expected file digest and fresh byte challenge")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Service checks used the enrolled Mac spoke, the Debian hub, the central Kata tas
 
 | Entry point | What was checked |
 | --- | --- |
-| Forge hub and Mac spoke | Both ordinary Forge executables are `4d6ec428-annex.10`. Both private HTTPS `/livez` endpoints returned 200 with that version. The Debian hub also passed `/healthz`. Mac Forge returned 503 at `/healthz` while macOS waited for permission to read the removable work disk. The enrolled Mac workspace and browser handoff checks are pending. The [last successful two-host check](https://github.com/leej3/kennio-with-annex-exploration/blob/68fb15ae2caecce9ac8a6b9dff320722295bd98c/deployment/checks.md) used an earlier build. |
+| Forge hub and Mac spoke | Both enrolled Forge .10 hosts returned HTTP 200 for liveness and readiness. The hub handed the browser to **Mac work-code**, where the project picker showed **Kennio reproducibility**. The actual DANDI PR #3010 page displayed its Kata task on both hosts. [Fleet and file-read results](../experiments/kenn-lifecycle/results/forge-agent-annex-read.json) |
 | Local Forge project | The enrolled spoke registered the research project with its GitHub origin even though the hub does not sync it. The Mac project picker includes **Kennio reproducibility** alongside the existing DANDI project. In the isolated .10 **New workspace** test both the plain Git and private dataset controls opened a browser terminal on the work disk. The unlocked parent file opened immediately and an edit staged a new annex key. Normal Delete removed the checkout and its clean installed children, preserved the source repositories and removed the Forge-created branch. A sole annex copy, an unsaved child file and a child-only commit each triggered a refusal with the shell still open. Explicit Force Delete discarded a synthetic unsaved child file. The old isolated port 8093 and its login job were retired. [Browser replay](../experiments/kenn-lifecycle/forge-create.spec.mjs) |
 | Ghosthub and kwt | The ordinary Mac app and both existing CLI locations use the same helper. Replacement preserved the ordinary project registry. Native **New Worktree** tests created a new branch and opened a saved branch. Both opened a terminal, read resident locked and unlocked files, and staged a new annex key with plain `git add`. [Native replay and results](../experiments/kenn-lifecycle/ghosthub/) |
 | Git, DataLad and git-annex | Bash and zsh login shells selected the workstation Git. The December annex resolved a populated submodule's own repository without environment overrides. The September binary failed at the same step. The ordinary move and removal replay retained the original payload, branch and shared object permissions. The daily tools now run from a versioned Pixi environment on work-code, independent of the research checkout. [Upstream regression](../experiments/kenn-lifecycle/submodule-annex-info.sh) · [lifecycle result](../experiments/kenn-lifecycle/results/workstation-lifecycle.json) |
@@ -17,8 +17,8 @@ Service checks used the enrolled Mac spoke, the Debian hub, the central Kata tas
 
 After the upgrade, the Debian hub reported four synced repositories and zero sync errors.
 Its Forge, Kata and Docbank services were all active.
-The earlier fleet browser check found the research project in the Mac picker.
-Rechecking that picker and the actual DANDI PR link on the enrolled spoke requires Mac readiness.
+The Mac is the fleet’s default workspace host.
+Both PR #3010 pages displayed `dandi-archive#nphy` after the Mac regained access to work-code.
 
 For normal removal, raw Git, kwt, the Ghosthub sidebar and the Forge sidebar all removed clean or ignored-only checkouts in matched plain and private annex fixtures.
 An untracked file blocked removal.
@@ -109,18 +109,20 @@ The remote is only read.
 python3 experiments/kenn-lifecycle/forge-hub-recovery.py "$HOME/.local/opt/kenn/compat/bin/kenn-forge"
 ~~~
 
-Add `--test-agent` to start the built-in Codex CLI with your existing sign-in before deleting the disposable workspace.
-Forge delivers a fresh arithmetic question through its agent handoff API.
-The replay checks the answer in the workspace terminal.
-The .10 executable passed this check using Codex CLI 0.175.0.
-This also exercises normal Delete after Forge generates an ignored agent-instructions file.
+Add `--test-agent` to launch the built-in Codex CLI with your current sign-in.
+Forge asks the agent to run the installed work-disk checker, open `child/annex-demo.txt` and report the file’s byte count and SHA-256.
+A fresh challenge combines a random string with the file bytes, so reading the size and hash from the annex symlink alone cannot pass.
 
-A separate request asked the agent to read the annexed document.
-The Mac account’s work-disk verifier invokes DiskManagement, which the Codex CLI sandbox could not access.
-The agent stopped at that check.
-In the same sandbox, a disposable diagnostic verified the volume UUID through the native filesystem API and read the correct SHA-256.
-The ordinary terminal and RoboRev read tests passed.
-The installed personal verifier still gates an interactive agent doing filesystem work.
+This test passed in both an isolated Forge and a disposable workspace on the enrolled Mac using the ordinary .10 service.
+The installed checker reported the expected writable volume inside the Codex sandbox.
+The agent’s final reply included the correct challenge result and a SHA-256 of `88f3250343b9318865d9183acc314d29238a36ca3c1155a07196c6517f100859` for all 166 bytes.
+Normal Delete removed the disposable workspace.
+The original two projects and workspace remained.
+[Recorded challenges and results](../experiments/kenn-lifecycle/results/forge-agent-annex-read.json)
+
+Previously the checker stopped when the sandbox could not access macOS DiskManagement.
+The updated checker reads the filesystem’s volume UUID and writable flag directly in that case.
+Twelve regression tests passed, including refusals for an incorrect UUID, a read-only volume and a destination redirected off the disk.
 
 A remote annex transfer needs a reachable remote that holds the key.
 An ordinary Git clone can reproduce the file reference while the content remains unavailable.

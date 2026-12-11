@@ -1,0 +1,45 @@
+{
+  "date": "2026-12-10",
+  "forge": "4d6ec428-annex.10",
+  "codex_cli": "0.175.0",
+  "annex_source": "leej3/codex-push-demo-20261013",
+  "annex_source_revision": "a568c722d705f9868d8750847e34a48d2264f4fa",
+  "file": "child/annex-demo.txt",
+  "challenge_algorithm": "First 24 hexadecimal digits of SHA-256 of the ASCII challenge followed by all file bytes",
+  "enrolled_mac": {
+    "target": "codex",
+    "byte_count": 166,
+    "sha256": "88f3250343b9318865d9183acc314d29238a36ca3c1155a07196c6517f100859",
+    "challenge_ascii": "4722ba72153e67c37fb588ed3b7fab63",
+    "challenge_sha256_prefix": "71ec142f8aece782443d9d66",
+    "fixture_project_removed": true,
+    "fixture_workspace_removed": true,
+    "preexisting_projects_retained": 2,
+    "preexisting_workspaces_retained": 1
+  },
+  "enrolled_agent_events": {
+    "checker_returned_ready": true,
+    "read_command_returned_fresh_proof": true,
+    "final_reply_matched": true
+  },
+  "isolated_replay": {
+    "byte_count": 166,
+    "challenge_ascii": "d9c9b4abf5ca5a3eb59d9be93bda9ac3",
+    "challenge_sha256_prefix": "c6734512d38727a76b521ba1",
+    "sha256": "88f3250343b9318865d9183acc314d29238a36ca3c1155a07196c6517f100859",
+    "target": "codex"
+  },
+  "isolated_delete_and_fresh_recovery": true,
+  "healthz": {
+    "hub": 200,
+    "mac": 200
+  },
+  "fleet_browser": {
+    "handoff": "hub to enrolled Mac",
+    "mac_chooser_included_research_project": true,
+    "pr_3010_kata_tab": {
+      "hub": "dandi-archive#nphy",
+      "mac": "dandi-archive#nphy"
+    }
+  }
+}
