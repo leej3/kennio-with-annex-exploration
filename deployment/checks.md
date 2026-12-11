@@ -60,3 +60,25 @@ kata --project "$project" docbank attachments add "$issue" "$linked/record.json"
 kata --project "$project" docbank attachments get "$issue" "$attachment_id" -o "$download"
 cmp "$linked/record.json" "$download"
 ~~~
+
+## Rebuild from component commits, December 11
+
+A fresh recursive clone resolved all four gitlinks from their published forks.
+The [inventory](../experiments/kenn-lifecycle/candidates/README.md) also identifies the alternate Forge and kwt revisions.
+Verification used staged binaries and disposable datasets.
+
+| Component | Comparison with the installation | Fresh verification |
+| --- | --- | --- |
+| Git | All 4,858 regular files in the archived source matched the retained build inputs. The last commit restores a move regression test that the retained source contained. | The installation build completed in a staging directory. The native move/removal, submodule and repair suites passed with one existing expected submodule failure. The personal lifecycle replay passed on the final pin, including ordinary and annex controls. |
+| kwt | All 628 common library files matched the Forge build inputs. The packaged helper’s source tree matched the tree reported by the installed runtime. | Focused Go packages passed at each of the four commits. Starting the actual daemon from a disposable checkout showed that the helper-only commit moves its working directory to its state directory. |
+| Forge | The 34 changed paths in the workspace build and 39 in the hub build matched their retained source trees. | Focused tests passed at all ten commit boundaries. The rebuilt workspace binary ran on macOS arm64 and the rebuilt hub binary ran on Linux amd64. Both reported the pinned fork revision with a clean Go VCS stamp. |
+| Ghosthub | The native source matched the retained app build, whose executable UUID matched the installation. | The inventory contract passed with a private dataset. The terminal discovery commit passed 61 focused Swift tests and the session removal commit passed 99. The combined suite passed 182 tests. The staged signed app and its six platform-specific helpers passed packaging checks. A private DataLad dataset exercised the staged app’s normal entry point, including clean removal and refusal to discard a populated child. |
+
+The historical Forge binaries identify the earlier fork commit plus a build suffix.
+The rebuilds embed the complete source commit.
+Source and behavioral comparisons establish correspondence across that metadata change.
+The rebuilt Git executable also differed in digest when built at a different path.
+
+Both Forge variants passed all six build-suite invocations, including the full workspace API package.
+The first concurrent runs hit agent-handoff and queue timing failures.
+Both complete reruns passed with the workspace API package limited to two parallel tests.

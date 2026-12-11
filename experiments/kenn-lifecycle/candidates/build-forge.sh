@@ -30,24 +30,24 @@ npm install --prefix "$out/tools" --no-fund --no-audit bun@1.4.4 node@24.22.1
 export PATH="$out/tools/node_modules/.bin:$PATH"
 export BUN_INSTALL_CACHE_DIR="${BUN_INSTALL_CACHE_DIR:-$out/bun-cache}"
 cd "$out/forge"
-cp go.mod candidate.mod
-cp go.sum candidate.sum
-go mod edit -modfile=candidate.mod -replace="go.kenn.io/kwt=$out/kwt"
+cp go.mod "$out/candidate.mod"
+cp go.sum "$out/candidate.sum"
+go mod edit -modfile="$out/candidate.mod" -replace="go.kenn.io/kwt=$out/kwt"
 bun install --frozen-lockfile
 make frontend githubapp-frontend
 revision=$(git rev-parse HEAD)
-go test -mod=mod -modfile=candidate.mod -count=1 ./internal/db/projecttest ./internal/server/workspaceapi
-go test -mod=mod -modfile=candidate.mod -count=1 ./internal/workspace -run 'Delete|Removal|Cleanup|TestManagedIssueAnnexCloneStartsWithoutPayload|TestManagedCloneWorktreeConfigMigratesExistingBareSettings'
-go test -mod=mod -modfile=candidate.mod -count=1 ./internal/server -run '^Test(SpokeReadsMissingPullKataLinksFromHub|HubBrowserSignIn)$'
-go test -tags=integration -mod=mod -modfile=candidate.mod -count=1 ./internal/gitclone -run 'TestIntegration(RecoveryWithLiveGitProcess|EnsureCloneRecoversReportedLocks)'
-go test -mod=mod -modfile=candidate.mod -count=1 ./internal/workspace -run '^Test(BranchSyncFetchRecoversManagedCloneLock|AddAndRefreshPRWorktreeRecoversForcePushedBaseAndFetchLocks)$'
-go build -trimpath -mod=mod -modfile=candidate.mod \
+go test -parallel=2 -mod=mod -modfile="$out/candidate.mod" -count=1 ./internal/db/projecttest ./internal/server/workspaceapi
+go test -mod=mod -modfile="$out/candidate.mod" -count=1 ./internal/workspace -run 'Delete|Removal|Cleanup|TestManagedIssueAnnexCloneStartsWithoutPayload|TestManagedCloneWorktreeConfigMigratesExistingBareSettings'
+go test -mod=mod -modfile="$out/candidate.mod" -count=1 ./internal/server -run '^Test(SpokeReadsMissingPullKataLinksFromHub|HubBrowserSignIn)$'
+go test -tags=integration -mod=mod -modfile="$out/candidate.mod" -count=1 ./internal/gitclone -run 'TestIntegration(RecoveryWithLiveGitProcess|EnsureCloneRecoversReportedLocks)'
+go test -mod=mod -modfile="$out/candidate.mod" -count=1 ./internal/workspace -run '^Test(BranchSyncFetchRecoversManagedCloneLock|AddAndRefreshPRWorktreeRecoversForcePushedBaseAndFetchLocks)$'
+go build -trimpath -mod=mod -modfile="$out/candidate.mod" \
     -ldflags="-s -w -X main.version=$version -X main.commit=$revision" \
     -o "$out/kenn-forge" ./cmd/kenn-forge
 "$out/kenn-forge" version
 printf 'Personal Forge binary: %s/kenn-forge\n' "$out"
 if [ "${1:-hub}" = hub ]; then
-    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -mod=mod -modfile=candidate.mod \
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -mod=mod -modfile="$out/candidate.mod" \
         -ldflags="-s -w -X main.version=$version -X main.commit=$revision" \
         -o "$out/kenn-forge-linux-amd64" ./cmd/kenn-forge
     printf 'Hub release binary: %s/kenn-forge-linux-amd64\n' "$out"

@@ -15,7 +15,6 @@ Upstream base [`03b41523c5`](https://github.com/git/git/commit/03b41523c576f26ad
 - [`953464a690`](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8) preserve directory symlinks when moving.
 - [`644c5bcc5b`](https://github.com/leej3/git/commit/644c5bcc5b07f247f5470283575ffc8e5311e7ac) verify the backlink before removing an annex checkout.
 - [`b7785f4da4`](https://github.com/leej3/git/commit/b7785f4da42f2aacc34929b32115ec256c515847) check untracked files regardless of status preferences — Iliass Ayaou’s [upstream proposal](https://github.com/gitgitgadget/git/pull/2354).
-
 - [`bb90f18d64`](https://github.com/leej3/git/commit/bb90f18d64328bb29f218c869058fd07b3ab9009) exercise the deployed move refusal for a mismatched backlink.
 
 ## kwt
@@ -60,21 +59,27 @@ Inspect `git show HEAD` for the implementation and its tests.
 The component replay commands below exercise the deployed combinations.
 For Forge, use `sh experiments/kenn-lifecycle/candidates/build-forge.sh workspace` for .10 or `hub` for .11.
 
-For a Forge commit, prepare the local kwt replacement as in [the build recipe](build-forge.sh), then run its focused check from the Forge source directory.
+For a Forge commit, set `out` to the printed build directory and prepare the local kwt replacement as in [the build recipe](build-forge.sh), then run its focused check from the Forge source directory.
 The initial fork commit and the first additional registration change both exercise `TestRegisterMovedProjectWorktreeKeepsSessions`.
 For removal changes, run the wider workspace suite as well.
 
 | Forge commit | Focused regression |
 | --- | --- |
-| `94d98a48` | `go test -modfile=candidate.mod ./internal/server/workspaceapi -run "TestRegisterMovedProjectWorktreeKeepsSessions" -count=1` |
-| `8247a393` | `go test -modfile=candidate.mod ./internal/server/workspaceapi -run "TestRegisterProjectHandlesHubLookupFailure" -count=1` |
-| `1d3489de` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManagerDelete" -count=1` |
-| `2be259a8` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManaged(CloneWorktreeConfigMigratesExistingBareSettings|IssueAnnexCloneStartsWithoutPayload)" -count=1` |
-| `7d0b4b7b` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManagedChildRemovalHTTPHistoryAndSharedWorktree" -count=1` |
-| `dbce4813` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManagedChildRemovalHTTPHistoryAndSharedWorktree" -count=1` |
-| `0455deb1` | `go test -modfile=candidate.mod ./internal/server -run "TestSpokeReadsMissingPullKataLinksFromHub" -count=1` |
-| `5a7adf18` | `go test -tags=integration -modfile=candidate.mod ./internal/gitclone -run "TestIntegration(RecoveryWithLiveGitProcess|EnsureCloneRecoversReportedLocks)" -count=1` |
-| `18bdd58c` | `go test -modfile=candidate.mod ./internal/server -run "TestHubBrowserSignIn" -count=1` |
+| `94d98a48` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/server/workspaceapi -run "TestRegisterMovedProjectWorktreeKeepsSessions" -count=1` |
+| `8247a393` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/server/workspaceapi -run "TestRegisterProjectHandlesHubLookupFailure" -count=1` |
+| `1d3489de` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/workspace -run "TestManagerDelete" -count=1` |
+| `2be259a8` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/workspace -run "TestManaged(CloneWorktreeConfigMigratesExistingBareSettings\|IssueAnnexCloneStartsWithoutPayload)" -count=1` |
+| `7d0b4b7b` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/workspace -run "TestManagedChildRemovalHTTPHistoryAndSharedWorktree" -count=1` |
+| `dbce4813` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/workspace -run "TestManagedChildRemovalHTTPHistoryAndSharedWorktree" -count=1` |
+| `0455deb1` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/server -run "TestSpokeReadsMissingPullKataLinksFromHub" -count=1` |
+| `5a7adf18` | `go test -tags=integration -mod=mod -modfile="$out/candidate.mod" ./internal/gitclone -run "TestIntegration(RecoveryWithLiveGitProcess\|EnsureCloneRecoversReportedLocks)" -count=1` |
+| `18bdd58c` | `go test -mod=mod -modfile="$out/candidate.mod" ./internal/server -run "TestHubBrowserSignIn" -count=1` |
+
+For Git, build the selected commit and run `t/t2403-worktree-move.sh` from its `t/` directory as `./t2403-worktree-move.sh`.
+Also run `./t2405-worktree-submodule.sh` and `./t2406-worktree-repair.sh` at the deployed revision.
+For the kwt daemon change, start each helper from a disposable checkout with a separate `KWT_HOME`.
+Inspect the running daemon’s working directory before stopping it.
+The parent commit retains the caller’s directory; the shell and Ghosthub pin moves the daemon into its state directory.
 
 ## Replay the candidate tests
 
