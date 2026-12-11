@@ -1,6 +1,12 @@
 # Use the personal Kenn stack
 
 Open the Forge hub for synced repositories, tasks and pull requests.
+On the enrolled Mac, open **Kenn Forge Sign In** from Spotlight to sign Safari in to the hub.
+Kata links then open their PRs and files directly in that Safari profile.
+If a link shows “missing or invalid API auth token,” open **Kenn Forge Sign In** and reload the original tab.
+Forge’s fleet sign-in lasts up to 24 hours.
+From a terminal, `kenn-forge-web '<Forge hub URL>'` signs in and opens that exact page.
+
 New workspaces default to **Mac work-code**.
 For a local project registered on the Mac, select **Mac work-code** in the hub host menu, then open **Workspaces → New workspace**.
 Each host lists its own local projects.
@@ -149,6 +155,9 @@ Run as the user who owns the enrolled spoke.
 python3 deployment/forge-macos.py --binary "$forge_binary" --storage "$services/forge-mac" --startup-timeout 900
 install -m 755 deployment/register-worktree.py "$HOME/.local/bin/kenn-register-worktree"
 install -m 755 deployment/kenn-forge-macos "$HOME/.local/bin/kenn-forge"
+install -m 755 deployment/forge-web-macos.py "$HOME/.local/bin/kenn-forge-web"
+mkdir -p "$HOME/Applications"
+osacompile -o "$HOME/Applications/Kenn Forge Sign In.app" deployment/forge-sign-in.applescript
 python3 deployment/install-release.py roborev --cache results/local/downloads
 python3 deployment/roborev-macos.py "$services/roborev"
 install -m 755 deployment/docbank-web.py "$HOME/.local/bin/kenn-docbank-web"

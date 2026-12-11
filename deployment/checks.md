@@ -20,6 +20,10 @@ Its Forge, Kata and Docbank services were all active.
 The Mac is the fleet’s default workspace host.
 Both PR #3010 pages displayed `dandi-archive#nphy` after the Mac regained access to work-code.
 
+On December 11, Safari opened the PR #3003 URL saved in `dandi-archive#nphy` and displayed “missing or invalid API auth token” while signed out.
+After the enrolled Mac signed Safari in to the hub, opening the same saved URL displayed the DANDI Archive PR and its title.
+The [Mac sign-in instructions](README.md) describe how to renew the browser session.
+
 For normal removal, raw Git, kwt, the Ghosthub sidebar and the Forge sidebar all removed clean or ignored-only checkouts in matched plain and private annex fixtures.
 An untracked file blocked removal.
 Ghosthub still asks you to stop a live session before removing its checkout.
