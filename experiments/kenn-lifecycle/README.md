@@ -99,7 +99,7 @@ The bundled helper also refused to remove a checkout containing a populated Data
 ## Personal Forge build in Playwright
 
 Build from the pinned Forge and kwt submodules with Go 1.27.4, Git, Make, npm, and the macOS compiler and SDK.
-The build script applies the Forge and kwt patches, builds both web frontends with the pinned Bun dependencies, and tests registration, project storage, managed workspaces and removal.
+The build script checks out the selected Forge revision and its kwt dependency, builds both web frontends with the pinned Bun dependencies, and tests registration, project storage, managed workspaces and removal.
 
 ~~~sh
 sh experiments/kenn-lifecycle/candidates/build-forge.sh
@@ -155,12 +155,12 @@ The dataset check also verifies the following behavior.
 
 - The resident parent file opens before the user runs an annex command in the new checkout.
   The subdataset stays uninstalled until an explicit `datalad get -s origin child/payload.bin` retrieves its private source copy.
-  [kwt creation patch](candidates/kwt-annex-create.patch)
+  [kwt creation patch](https://github.com/leej3/kwt/commit/2c76418706613e99730925bab12ef2bdbd00ec08)
 - Ordinary **Delete** removes the Forge workspace, its Forge-created branch, its sessions and its clean installed children.
   The source project and its installed subdataset stay usable.
   A clean, unpushed commit on the workspace branch can lose its last branch reference.
   Save wanted workspace commits to another branch or remote before deleting.
-  [Workspace removal overlay and tests](candidates/forge-managed-workspace-delete.patch)
+  [Workspace removal overlay and tests](https://github.com/leej3/forge/commit/7d0b4b7b6197f8f5c5a64cf89c51aade9b0e9ef9)
 - In plain and annex workspaces, ordinary **Delete** discards ignored files such as Forge’s own `AGENTS.override.md`, including ignored files in installed children.
   A genuinely untracked file blocks deletion even when `status.showUntrackedFiles=no`.
   An ignored nested repository that owns a separate checkout, unique child history, an unlogged annex object, or a key with no verified recovery copy also returns HTTP 409.
@@ -170,7 +170,7 @@ The dataset check also verifies the following behavior.
   [Browser checks](forge-create.spec.mjs)
 - An enrolled spoke accepts a local project with a GitHub origin that its hub does not track.
   The spoke still reports unrelated hub lookup errors.
-  [Forge registration patch for untracked origins](candidates/forge-untracked-project.patch)
+  [Forge registration patch for untracked origins](https://github.com/leej3/forge/commit/8247a393dc0c9567e6aebc7d9daf7d6083cd4f4b)
 
 The native provider test uses a synthetic issue, a loopback Git server and Forge's managed bare-clone path.
 The checkout initially has the Git pointer.
@@ -183,7 +183,7 @@ The fix keeps the bare setting in the main clone’s own Git configuration.
 Each linked checkout works as a working tree, including ones added later with plain Git.
 Repeating the migration on an older managed clone preserved its existing checkout and unsaved file.
 A different repository occupying a stale worktree path kept its own configuration.
-[Provider fix and regression test](candidates/forge-managed-clone-annex.patch)
+[Provider fix and regression test](https://github.com/leej3/forge/commit/2be259a837ad2ae062df3d9c90b9254eecf7fc87)
 
 To check the enrolled Mac service, set `KENN_FORGE_HOME` to its state directory and `KENN_FORGE_TEST_ORIGIN` to its configured public HTTPS origin, then run `npx --no-install playwright test forge-create`.
 The test uses its own new projects on the live service.
@@ -192,17 +192,17 @@ The test uses its own new projects on the live service.
 The .10 browser replay clicked **Delete workspace** in the sidebar and confirmed it for both the private DataLad dataset and the ordinary Git control.
 It checked clean, ignored-only and untracked checkouts with the same Git executable.
 Moving either kind of registered checkout kept its original worktree ID and running tmux pane.
-[Ordinary Delete patch](candidates/forge-ordinary-removal.patch) · [Matched removal and move results](results/forge-ordinary-removal.json)
+[Ordinary Delete patch](https://github.com/leej3/forge/commit/dbce48135c83dbd1dda4e88a333b90771e2ffcd6) · [Matched removal and move results](results/forge-ordinary-removal.json)
 
 For a provider PR absent from an enrolled spoke’s database, the spoke reads its Kata links from the hub.
 The synthetic fleet test exercised the default and host-qualified routes.
 A local PR continues to use its own links; creating or deleting a link still goes through the owning node.
-[Spoke Kata read patch](candidates/forge-spoke-pr-kata-links.patch)
+[Spoke Kata read patch](https://github.com/leej3/forge/commit/0455deb1ce28906f63f679d411d520378ed3bc97)
 
 On macOS, Forge can recover an abandoned fetch lock even when the OS hides a long process name's command line.
 It uses the kernel name prefix only when the prefix rules out Git.
 The native checks also held a real ref lock during a second fetch and verified that it survived.
-[Darwin fetch-lock patch and regressions](candidates/forge-darwin-fetch-locks.patch)
+[Darwin fetch-lock patch and regressions](https://github.com/leej3/forge/commit/5a7adf18921d6543d41a97d3defb8f579e3c0f42)
 
 ### How Forge verifies a child can be recovered
 

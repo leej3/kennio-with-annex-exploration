@@ -22,20 +22,18 @@ printf 'Replay directory: %s\n' "$run"
 source_at() {
     name=$1
     component="components/$name"
-    revision=$(git -C "$root" ls-tree HEAD "$component" | awk '$1 == "160000" {print $3}')
-    if [ -z "$revision" ] || ! git -C "$root/$component" cat-file -e "$revision^{commit}" 2>/dev/null; then
-        echo "Initialize $component with git submodule update --init." >&2
-        exit 1
+    revision=${2:-$(git -C "$root" ls-tree HEAD "$component" | awk '$1 == "160000" {print $3}')}
+    origin="$root/$component"
+    if ! git -C "$origin" cat-file -e "$revision^{commit}" 2>/dev/null; then
+        origin=$(git -C "$root" config -f .gitmodules --get "submodule.$name.url")
     fi
     git init -q "$run/$name"
-    git -C "$run/$name" fetch --depth=1 --no-tags "$root/$component" "$revision"
+    git -C "$run/$name" fetch --depth=1 --no-tags "$origin" "$revision"
     git -C "$run/$name" checkout -q --detach FETCH_HEAD
 }
 
 prepare_git() {
     source_at git
-    git -C "$run/git" apply "$here/git-worktree-symlink-backlink.patch"
-    git -C "$run/git" apply "$here/git-worktree-untracked-2354.patch"
     make -C "$run/git" -j "${JOBS:-4}" all NO_RUST=YesPlease NO_GETTEXT=YesPlease
     printf 'Candidate Git wrapper: %s\n' "$run/git/bin-wrappers/git"
 }
@@ -57,8 +55,6 @@ case "$target" in
             --candidate "$run/git/bin-wrappers/git"
         if [ "$target" = personal-lifecycle ]; then
             source_at kwt
-            git -C "$run/kwt" apply "$here/kwt-annex-create.patch"
-            git -C "$run/kwt" apply "$here/kwt-annex-removal-preflight.patch"
             annex=$(annex_executable)
             (
                 cd "$run/kwt"
@@ -81,18 +77,22 @@ case "$target" in
         ;;
     forge|forge-annex)
         source_at forge
+        source_at kwt
         cd "$run/forge"
+        cp go.mod replay.mod
+        cp go.sum replay.sum
+        go mod edit -modfile=replay.mod -replace="go.kenn.io/kwt=$run/kwt"
         if [ "$target" = forge ]; then
-            go test -count=1 -run '^TestRegisterMovedProjectWorktreeKeepsSessions$' ./internal/server/workspaceapi
-            go test ./internal/db/projecttest
+            go test -mod=mod -modfile=replay.mod -count=1 -run '^TestRegisterMovedProjectWorktreeKeepsSessions$' ./internal/server/workspaceapi
+            go test -mod=mod -modfile=replay.mod ./internal/db/projecttest
         else
             annex=$(annex_executable)
             prepare_git
-            source_at kwt
-            git apply "$here/forge-annex-fixture.patch"
-            cp go.mod replay.mod
-            cp go.sum replay.sum
-            go mod edit -modfile=replay.mod -replace="go.kenn.io/kwt=$run/kwt"
+            # Only this replay uses the private-annex variant of the registration test.
+            fixture=78a2a7968a7453d225cb542bdd197c5169c60244
+            git fetch --quiet --depth=2 "$(git -C "$root/components/forge" remote get-url origin)" "$fixture"
+            test "$(git rev-parse "$fixture^")" = "$(git rev-parse HEAD)"
+            git checkout --quiet --detach "$fixture"
             PATH="$run/git/bin-wrappers:${annex%/*}:$PATH" \
                 go test -mod=mod -modfile=replay.mod -count=1 \
                 -run '^TestRegisterMovedProjectWorktreeKeepsSessions$' ./internal/server/workspaceapi
@@ -102,7 +102,7 @@ case "$target" in
         : "${DEVELOPER_DIR:?Set DEVELOPER_DIR to Xcode 26.0.1 Contents/Developer}"
         : "${LIBGHOSTTY_ZIG:?Set LIBGHOSTTY_ZIG to the Zig 0.17.0 executable}"
         annex=$(annex_executable)
-        source_at kwt
+        source_at kwt "$(cat "$root/experiments/kenn-lifecycle/ghosthub/kwt.revision")"
         (cd "$run/kwt" && go build -o "$run/kwt-candidate" ./cmd/kwt)
         source_at ghosthub
         cd "$run/ghosthub"

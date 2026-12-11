@@ -22,7 +22,7 @@ The helper checks that the session is still absent under the worktree's generati
 
 ## Select a private dataset
 
-The workstation keeps annex datasets together under its annex root and excludes them from unattended project registration.
+A dataset can be registered explicitly in kwt.
 To use a particular dataset, start from its main checkout, check `git config --local --get annex.private` and inspect its `.kwt.toml`.
 For an annex family at `…/annex/example.org/group/study`, these repository-local settings place new worktrees alongside `study`.
 
@@ -53,7 +53,7 @@ For an upgrade, quit Ghosthub and run `kwt daemon stop` before replacing the ins
 git submodule update --init
 app="/Applications/Ghosthub.app"
 candidate_git="$HOME/.local/opt/kenn/compat/bin/git"
-backup="/Volumes/work-code/workspaces/kenn-deployment-backups/default-ghosthub-$(date +%Y%m%d-%H%M%S)"
+: "${backup:?Set backup to a new directory for the previous app and CLI}"
 pixi run --locked python experiments/kenn-lifecycle/ghosthub/install.py \
   --git "$candidate_git" --destination "$app" --backup-dir "$backup" \
   --cli "$HOME/.local/bin/kwt" --cli "$HOME/go/bin/kwt"
@@ -70,14 +70,14 @@ An existing app is saved as `Ghosthub.zip` in the new backup directory.
 The installer records the previous CLI files in `cli-originals.json`.
 To roll back, quit Ghosthub, stop the kwt daemon, extract the saved application with `ditto -x -k` and restore the CLI files to the paths in that manifest.
 
-The [kwt daemon patch](kwt-daemon-cwd.patch) preserves the workstation's existing behavior of starting the detached daemon in its own state directory.
-The [kwt creation and open patch](../candidates/kwt-annex-create.patch) makes locally available annex content readable in the checkout, including files committed in unlocked form.
+The [kwt daemon patch](https://github.com/leej3/kwt/commit/a0ce042ec5711a081eeea7702d43b0242aec946b) preserves the workstation's existing behavior of starting the detached daemon in its own state directory.
+The [kwt creation and open patch](https://github.com/leej3/kwt/commit/2c76418706613e99730925bab12ef2bdbd00ec08) makes locally available annex content readable in the checkout, including files committed in unlocked form.
 After opening a saved branch, you can edit an unlocked file and use `git add` to stage its new annex key.
-The [kwt removal patch](../candidates/kwt-annex-removal-preflight.patch) preserves local submodule repositories during session-guarded removal.
+The [kwt removal patch](https://github.com/leej3/kwt/commit/cf2cdc7d6783f1539f4699defe8d6b11431ca78d) preserves local submodule repositories during session-guarded removal.
 Global inventory uses Git's verified primary or linked classification for worktrees whose `.git` is a directory symlink.
 Consumers can request an explicit check for ignored files on either layout.
-The [native patch](native-session-removal.patch) connects the app's local confirmation to kwt's session guard. tmux 3.8 can replace field-separating tabs with underscores when `LC_ALL=C`.
-The native overlay requests UTF-8 output with `tmux -u` for structured session, pane and client discovery.
+The [native patch](https://github.com/leej3/ghosthub/commit/21b982d71b5936b6f55ffc43230d8887d2d64c1e) connects the app's local confirmation to kwt's session guard. tmux 3.8 can replace field-separating tabs with underscores when `LC_ALL=C`.
+The [tmux discovery commit](https://github.com/leej3/ghosthub/commit/979bdb9ec6451ce0ec3c01ceb4e25305071d5ca6) requests UTF-8 output with `tmux -u` for structured session, pane and client discovery.
 The user's environment keeps its locale.
 
 ## SSH workspace hosts
@@ -109,9 +109,9 @@ A separate loopback OpenSSH replay transfers the bundled Apple Silicon helper to
 The SSH client pins the ephemeral server key and authenticates with a dedicated key for the fixture.
 The test removes both keys when it exits.
 
-On the enrolled Debian host, the packaged AMD64 helper created an ordinary checkout and reported changes.
+In the Linux SSH test, the packaged AMD64 helper created an ordinary checkout and reported changes.
 Its process guard stopped removal because the SSH user could not inspect every same-user process's working directory.
-[Debian SSH results](../results/ghosthub-linux-ssh.json)
+[Linux SSH results](../results/ghosthub-linux-ssh.json)
 
 ## Replay the installed application
 

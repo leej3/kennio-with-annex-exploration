@@ -1,37 +1,80 @@
-# Review and replay the candidates
+# Component patch inventory
 
-Each submodule points to an actual candidate commit.
-Each candidate is on the `annex-worktree-compatibility` branch of its project's fork.
-The upstream base identifies the exact changes under review.
+These are the deployed source trees.
+The Git submodules pin Git, the kwt used by Forge, the Forge hub and Ghosthub.
+The Forge workspace build and the kwt bundled with Ghosthub have separate pins in their build recipes.
+Each link below opens one commit for review.
+Inspect each commit against its parent; later changes can depend on earlier ones.
 
-| Submodule | Upstream base | Candidate changes |
-| --- | --- | --- |
-| [Git fork at the deployment pin](https://github.com/leej3/git/tree/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8) | [03b41523](https://github.com/git/git/tree/03b41523c576f26ad34085378717a0c1b287470f) (2.56.1) | [Accept a verified directory symlink on removal](https://github.com/leej3/git/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997) and [preserve it on move](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8). The deployment also applies the two Git patches described below. |
-| [kwt fork](https://github.com/leej3/kwt/tree/annex-worktree-compatibility) | [fb10b155](https://github.com/kenn-io/kwt/tree/fb10b1556ccdfbba8da4e51b71eabab1a734fd20) | [Validate the worktree's directory symlink and backlink](https://github.com/leej3/kwt/commit/cc178d9a1517127648829f81f8e4639b91130bb6). |
-| [Forge fork](https://github.com/leej3/forge/tree/annex-worktree-compatibility) | [81d62533](https://github.com/kenn-io/forge/tree/81d62533e831950e0f2fd824a74daf3811eb9e5e) | [Retain the record and stored session when the same checkout is registered at its new path](https://github.com/leej3/forge/commit/4d6ec428f848d809a5ec3555bed40e5f2d1d89ab). |
-| [Ghosthub fork](https://github.com/leej3/ghosthub/tree/annex-worktree-compatibility) | [606097a9](https://github.com/kenn-io/ghosthub/tree/606097a9b45e4db08d1081239c0cb90ff17a1022) | [Add the private git-annex fixture to the Swift inventory contract suite](https://github.com/leej3/ghosthub/commit/a617f5eb7a8630ea96da79cd17bba6a3a25ea89e). |
+## Git
 
-To inspect or export the commits, deepen the submodule enough to include its upstream base.
-For example, from the research repository root:
+Upstream base [`03b41523c5`](https://github.com/git/git/commit/03b41523c576f26ad34085378717a0c1b287470f).
+[Full series](https://github.com/leej3/git/compare/03b41523c576f26ad34085378717a0c1b287470f...bb90f18d64328bb29f218c869058fd07b3ab9009).
 
-~~~sh
-git -C components/kwt fetch --deepen=1 origin annex-worktree-compatibility
-git -C components/kwt log --oneline fb10b1556ccdfbba8da4e51b71eabab1a734fd20..HEAD
-git -C components/kwt format-patch --stdout fb10b1556ccdfbba8da4e51b71eabab1a734fd20..HEAD
-~~~
+- [`90a34ebd2c`](https://github.com/leej3/git/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997) validate directory symlinks on removal.
+- [`953464a690`](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8) preserve directory symlinks when moving.
+- [`644c5bcc5b`](https://github.com/leej3/git/commit/644c5bcc5b07f247f5470283575ffc8e5311e7ac) verify the backlink before removing an annex checkout.
+- [`b7785f4da4`](https://github.com/leej3/git/commit/b7785f4da42f2aacc34929b32115ec256c515847) check untracked files regardless of status preferences — Iliass Ayaou’s [upstream proposal](https://github.com/gitgitgadget/git/pull/2354).
 
-The Git pin contains two fork commits.
-The fork branch also has a later experiment that changes ignored-file removal.
-Use the pinned commit as the revision when exporting the Git series.
+- [`bb90f18d64`](https://github.com/leej3/git/commit/bb90f18d64328bb29f218c869058fd07b3ab9009) exercise the deployed move refusal for a mismatched backlink.
 
-For a removal-only review, check out the first commit (`90a34eb`) in a disposable source copy, apply `git-worktree-symlink-backlink.patch`, build Git, and run `./t2403-worktree-move.sh` from the source tree’s `t` directory.
-All 36 tests passed in this configuration.
-In a fresh private DataLad fixture, this build removed a clean annex checkout and retained its payload and branch.
-An ordinary move still returned Git’s original directory-symlink error.
-The move commit (`953464a`) applies afterward.
-The deployment also applies the independent upstream untracked-file patch.
-The candidate commits retain their upstream parents.
-For an upstream pull request, the head is the candidate branch in the component fork and the base is in the upstream project.
+## kwt
+
+Upstream base [`fb10b1556c`](https://github.com/kenn-io/kwt/commit/fb10b1556ccdfbba8da4e51b71eabab1a734fd20).
+[Full series](https://github.com/leej3/kwt/compare/fb10b1556ccdfbba8da4e51b71eabab1a734fd20...a0ce042ec5711a081eeea7702d43b0242aec946b).
+
+- [`cc178d9a15`](https://github.com/leej3/kwt/commit/cc178d9a1517127648829f81f8e4639b91130bb6) recognize registered directory symlinks.
+- [`2c76418706`](https://github.com/leej3/kwt/commit/2c76418706613e99730925bab12ef2bdbd00ec08) initialize annex access when creating a checkout.
+- [`cf2cdc7d67`](https://github.com/leej3/kwt/commit/cf2cdc7d6783f1539f4699defe8d6b11431ca78d) check annex and submodule recovery before removal — Forge dependency pin.
+- [`a0ce042ec5`](https://github.com/leej3/kwt/commit/a0ce042ec5711a081eeea7702d43b0242aec946b) start sessions in the requested working directory — shell and Ghosthub helper pin.
+
+## Forge
+
+Upstream base [`81d62533e8`](https://github.com/kenn-io/forge/commit/81d62533e831950e0f2fd824a74daf3811eb9e5e).
+[Full series](https://github.com/leej3/forge/compare/81d62533e831950e0f2fd824a74daf3811eb9e5e...18bdd58c77604ff5dacbf077c83a6843b2919bf2).
+
+- [`4d6ec428f8`](https://github.com/leej3/forge/commit/4d6ec428f848d809a5ec3555bed40e5f2d1d89ab) retain sessions when a worktree moves.
+- [`94d98a480f`](https://github.com/leej3/forge/commit/94d98a480f5894257ba296777738cfd2a5633af1) preserve workspace identity when paths are reused.
+- [`8247a393dc`](https://github.com/leej3/forge/commit/8247a393dc0c9567e6aebc7d9daf7d6083cd4f4b) allow local registration when hub lookup fails.
+- [`1d3489de06`](https://github.com/leej3/forge/commit/1d3489de06dc9c7d88748cfe3db84b0a9ec5228d) check worktree safety before ending sessions.
+- [`2be259a837`](https://github.com/leej3/forge/commit/2be259a837ad2ae062df3d9c90b9254eecf7fc87) isolate bare repository settings from annex worktrees.
+- [`7d0b4b7b61`](https://github.com/leej3/forge/commit/7d0b4b7b6197f8f5c5a64cf89c51aade9b0e9ef9) verify managed child work before removal.
+- [`dbce48135c`](https://github.com/leej3/forge/commit/dbce48135c83dbd1dda4e88a333b90771e2ffcd6) use ordinary Git removal for clean worktrees.
+- [`0455deb1ce`](https://github.com/leej3/forge/commit/0455deb1ce28906f63f679d411d520378ed3bc97) resolve pull request task links through the hub.
+- [`5a7adf1892`](https://github.com/leej3/forge/commit/5a7adf18921d6543d41a97d3defb8f579e3c0f42) recover reported stale locks on macOS — workspace build .10.
+- [`18bdd58c77`](https://github.com/leej3/forge/commit/18bdd58c77604ff5dacbf077c83a6843b2919bf2) sign readers in at their requested Forge page — hub build .11.
+
+## Ghosthub
+
+Upstream base [`606097a9b4`](https://github.com/kenn-io/ghosthub/commit/606097a9b45e4db08d1081239c0cb90ff17a1022).
+[Full series](https://github.com/leej3/ghosthub/compare/606097a9b45e4db08d1081239c0cb90ff17a1022...21b982d71b5936b6f55ffc43230d8887d2d64c1e).
+
+- [`a617f5eb7a`](https://github.com/leej3/ghosthub/commit/a617f5eb7a8630ea96da79cd17bba6a3a25ea89e) cover git-annex linked worktrees.
+- [`979bdb9ec6`](https://github.com/leej3/ghosthub/commit/979bdb9ec6451ce0ec3c01ceb4e25305071d5ca6) retain UTF-8 fields in session and pane discovery.
+- [`21b982d71b`](https://github.com/leej3/ghosthub/commit/21b982d71b5936b6f55ffc43230d8887d2d64c1e) guard local removal against active sessions.
+
+## Review a change
+
+Clone the component fork with its history and check out the commit you want to review.
+Inspect `git show HEAD` for the implementation and its tests.
+The component replay commands below exercise the deployed combinations.
+For Forge, use `sh experiments/kenn-lifecycle/candidates/build-forge.sh workspace` for .10 or `hub` for .11.
+
+For a Forge commit, prepare the local kwt replacement as in [the build recipe](build-forge.sh), then run its focused check from the Forge source directory.
+The initial fork commit and the first additional registration change both exercise `TestRegisterMovedProjectWorktreeKeepsSessions`.
+For removal changes, run the wider workspace suite as well.
+
+| Forge commit | Focused regression |
+| --- | --- |
+| `94d98a48` | `go test -modfile=candidate.mod ./internal/server/workspaceapi -run "TestRegisterMovedProjectWorktreeKeepsSessions" -count=1` |
+| `8247a393` | `go test -modfile=candidate.mod ./internal/server/workspaceapi -run "TestRegisterProjectHandlesHubLookupFailure" -count=1` |
+| `1d3489de` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManagerDelete" -count=1` |
+| `2be259a8` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManaged(CloneWorktreeConfigMigratesExistingBareSettings|IssueAnnexCloneStartsWithoutPayload)" -count=1` |
+| `7d0b4b7b` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManagedChildRemovalHTTPHistoryAndSharedWorktree" -count=1` |
+| `dbce4813` | `go test -modfile=candidate.mod ./internal/workspace -run "TestManagedChildRemovalHTTPHistoryAndSharedWorktree" -count=1` |
+| `0455deb1` | `go test -modfile=candidate.mod ./internal/server -run "TestSpokeReadsMissingPullKataLinksFromHub" -count=1` |
+| `5a7adf18` | `go test -tags=integration -modfile=candidate.mod ./internal/gitclone -run "TestIntegration(RecoveryWithLiveGitProcess|EnsureCloneRecoversReportedLocks)" -count=1` |
+| `18bdd58c` | `go test -modfile=candidate.mod ./internal/server -run "TestHubBrowserSignIn" -count=1` |
 
 ## Replay the candidate tests
 
@@ -63,7 +106,7 @@ pixi run --locked python experiments/kenn-lifecycle/reproduce.py \
 
 The Forge replay runs the relocation regression and project database suite.
 Run `go test ./internal/server/workspaceapi` in the prepared Forge source to run the wider package suite.
-The fourth run applies a [research-only test variation](forge-annex-fixture.patch) to Forge's workspace API regression and uses candidate Git and kwt.
+The fourth run checks out the [research-only fixture commit](https://github.com/leej3/forge/commit/78a2a7968a7453d225cb542bdd197c5169c60244) to Forge's workspace API regression and uses candidate Git and kwt.
 It checks the stored session association after moving a real private annex worktree.
 
 Ghosthub additionally needs tmux, uv, full Xcode 26.0.1 with its matching Metal Toolchain, and Zig 0.17.0.
@@ -88,105 +131,16 @@ They need no live projects, provider credentials, or data hub.
 | Forge re-registration | The native test found a newly allocated ID after the move. | The relocation regression and project database suite passed. An earlier run passed the full workspace API suite. One repeat under concurrent compilation failed the tmux hook-enrichment test, which passed when rerun by itself. The direct git-annex variation preserved the record ID and stored session association with candidate Git and kwt. |
 | Ghosthub contract | The new native test failed using the helper shipped with Ghosthub 0.15.0. Inventory returned status 1 and no worktrees. This matches the [released app's sidebar](../README.md#ghosthub-release-on-macos). | All 19 contract tests passed with candidate kwt, Xcode 26.0.1, and Zig 0.17.0 on macOS 27.0.1 arm64. The new annex test asserted the linked branch, resolved path, and session name. |
 
-To reproduce the failure on the upstream base, export the candidate diff as shown above.
+To reproduce the failure on the upstream base, export the change with `git diff <commit>^ <commit>` in the component fork.
 In a checkout of the upstream base, apply only the test from that diff using `git apply --include=worktree/inventory_test.go` for kwt or `git apply --include=internal/server/workspaceapi/projects_worktree_test.go` for Forge.
 Run `go test ./worktree -run '^TestIdentityRequiresDirectorySymlinkToMatchBacklink$'` or `go test ./internal/server/workspaceapi -run '^TestRegisterMovedProjectWorktreeKeepsSessions$'` in the corresponding source tree.
 For each Git patch, apply its `t/t2403-worktree-move.sh` hunk over the preceding patches and run that suite before applying the implementation hunk.
 For Ghosthub, keep the compiled candidate Swift tests and rerun just `PinnedKwtContractTests/annexProjectInventory` with `swift test --skip-build --filter`.
 Set `GHOSTHUB_RUN_PINNED_KWT_CONTRACT_TESTS=1`, point `GHOSTHUB_TEST_GIT_ANNEX` to the Pixi executable, and point `GHOSTHUB_KWT_CONTRACT_BINARY` to the verified release helper from the [release probe](../README.md#ghosthub-release-on-macos).
 
-## Personal Git and kwt deployment
+## Deferred work
 
-The deployment applies the Git and kwt patches below to the pinned fork commits.
-The replay builds both components, runs their regression tests, and checks worktree creation, editing, movement and removal.
-Run it from the research repository root with tmux available.
-
-~~~sh
-sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
-~~~
-
-- Git accepts a linked checkout’s `.git` directory symlink for removal and move when it resolves to that checkout’s registered administration directory and the `gitdir` backlink names the checkout’s `.git` entry.
-  The move commit preserves the symlink when the checkout changes depth.
-  The comparison also verifies the shared object’s contents and file and directory permissions.
-  [Backlink check and regression](git-worktree-symlink-backlink.patch) · [Plain Git and private annex comparison](../git-removal-matrix.py)
-- Iliass Ayaou’s independent patch makes ordinary removal check for untracked files even when `status.showUntrackedFiles=no`.
-  Git still discards ignored-only files.
-  The patch applies to both plain and annex checkouts.
-  On December 10, 2026 the proposal was open.
-  The implementations in official Git `maint` (03b41523), `master` (effcdde3) and `next` (237ac43c) still used the configured status display.
-  [Upstream proposal and author](https://github.com/gitgitgadget/git/pull/2354) · [Exact deployed patch](git-worktree-untracked-2354.patch)
-- Interrupted annex moves need a separate recovery design.
-  The experimental repair patch scans registrations, handles two interruption points and replaces the backlink atomically.
-  It changes four files (+183/−16 lines, including tests).
-  It is kept here for independent review.
-  The installed Git supports an ordinary move and ships the standard Git repair implementation.
-  [Deferred repair patch](git-annex-worktree-repair.patch)
-- When kwt checks out a saved branch in an initialized annex, it prepares the shared local object store for that worktree.
-  Before the patch, `kwt add` succeeded and `kwt changes` reported a clean checkout, but opening a resident file failed.
-  The regression reads both locked and unlocked payloads before any annex command, then uses plain `git add` to stage an edited file. kwt configures the installed git-annex process filter for this checkout and verifies that an unrelated filter and checkout hooks stay disabled.
-  [kwt creation patch and native regression](kwt-annex-create.patch)
-- When kwt removes a checkout with a managed session, it checks for local work before stopping the session.
-  Ignored-only files follow normal Git removal.
-  An ordinary untracked edit or retained submodule repository can cause Git to refuse cleanup.
-  The preflight catches those conditions while the session is still running.
-  The global project list also needs Git’s own distinction between a main repository and a linked checkout, including when the latter uses a `.git` symlink.
-  [kwt patch and tests](kwt-annex-removal-preflight.patch)
-- Git still refuses an in-place worktree move or ordinary removal when submodules are populated.
-  For a new workspace, start a new branch at the saved superproject commit and initialize its submodules there.
-  The fixture verifies the saved child commit and its file contents, reads the shared annex payload from both linked checkouts, and checks that an unsaved child file stays at the source.
-  Each checkout has its own branch and worktree registration.
-  [Fixture and commands](../reproduce.py), [installed Git result](../results/workstation-lifecycle.json)
-
-### Working on a dataset
-
-Open the parent dataset as a Kenn project.
-On an existing branch, `kwt add <branch> <path>` checks out the recorded parent commit.
-Locally stored locked and unlocked annex files are immediately readable on saved branches and new branches.
-Subdatasets stay uninstalled until requested.
-From the new checkout, `datalad get -s origin child/payload.bin` installs the recorded child and retrieves the file when its private origin has the bytes.
-An independent clone starts without the annex content; linked checkouts share their repository's local object store.
-If a named origin also lacks the key, DataLad 1.8 can report “already present” even though opening the file fails.
-Use `git annex contentlocation "$(git annex lookupkey file)"` in the owning dataset to check local availability.
-
-After editing an unlocked annex file, use `git add -- file` and `git commit` as usual.
-The required process filter writes the revised bytes to the annex and stages their key in Git.
-For changes spanning a parent dataset and children, `datalad save -r -m "Save measurements"` records the edited data and child revisions.
-Opening an isolated checkout created by an earlier build enables the same filter and materializes resident files.
-If another checkout fetches a missing unlocked file later, reopening this workspace makes those bytes available here too.
-The replay checks that previously staged and unstaged edits survive an upgrade.
-A fresh provider clone with a git-annex metadata branch initializes a private annex at workspace creation.
-Its missing data can be retrieved from an explicitly selected source.
-[How the git-annex process filter works](https://git-annex.branchable.com/git-annex-filter-process/)
-
-The replay compares an ordinary Git superproject and a private DataLad dataset with an annexed child.
-It checks the terminal's working directory, branch reuse and removal refusals, edits made in both parent and child, the saved child commit, and content retrieval from an independent local clone.
-The earlier worktree stays available throughout.
-[Comparative probe](../scientific-workflows.py) · [Observed results](../results/scientific-workflows.json)
-
-The personal Forge includes these additional changes that maintainers can review separately.
-
-- Normal Delete accepts ignored output in ordinary and scientific workspaces while retaining checks for unsaved child work and repositories that own other checkouts.
-  [Removal patch](forge-ordinary-removal.patch)
-- When macOS hides a process’s command line, the kernel can still identify some processes as unrelated to Git.
-  Forge can then recover a stale fetch lock while retaining locks that a live Git writer may hold.
-  [macOS lock patch](forge-darwin-fetch-locks.patch)
-- A spoke reads provider task links from the hub that served the PR or issue record.
-  The regression exercises both read routes and preserves the existing write behavior.
-  [Kata link patch](forge-spoke-pr-kata-links.patch)
-- A signed-out reader who opens a Kata link to the Forge hub can sign in at the destination and continue to the requested PR or file.
-  [Browser sign-in patch](forge-browser-signin.patch)
-
-## Open cases for reviewers
-
-- **Forge registration and sessions.** The pinned Forge submodule still reproduces the [old-path adoption bug](forge-source-path-reuse.reproduction.patch).
-  The [personal Forge overlay](forge-registration.patch) records which linked checkouts have a Git identity marker.
-  It checks that marker during registration, runtime access and on-disk removal.
-  A replacement at the same path receives a conflict until the owner moves or unregisters the original record.
-  Registering the moved checkout can reclaim a destination row created by discovery if nobody assigned it settings, issues or sessions.
-  Accessing a linked checkout with an unmarked release session requires the owner to verify the checkout and confirm its original worktree ID during registration.
-  The session stays alive during confirmation.
-  The [personal browser replay](../README.md#personal-forge-build-in-playwright) checks the running pane after re-registration and browser reload.
-- **Ghosthub UI and lifecycle.** The [personal application replay](../README.md#personal-ghosthub-on-macos) moves a private DataLad checkout with the installed Git, then opens or removes it through the installed application's sidebar.
-  The [native overlay](../ghosthub/native-session-removal.patch) tests the session-aware local removal command and its preflight.
-  A person drives the native confirmation sheets on replay.
-  The [SSH replay](../ghosthub/ssh-removal.py) stages a bundled helper and exercises its removal commands against disposable fixtures.
+The interrupted-move [repair experiment](git-annex-worktree-repair.patch) is outside the deployed Git series.
+The ordinary removal and move candidates can be reviewed separately.
+For a focused removal review include the backlink validation before testing the first removal commit.
+See the [matched removal results](../results/git-removal-matrix.json) for the dirty, locked, mismatched-link and shared-content cases.

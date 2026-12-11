@@ -5,17 +5,17 @@ This repository tracks the patches my deployment needs, the tests that justify c
 
 ## What I carry
 
-The table describes the published Forge `.10` build and its companion tools.
-Each component under `components/` pins a fork commit.
-The deployment then applies the patch files listed in the [candidate guide](experiments/kenn-lifecycle/candidates/README.md).
-Updating a fork alone does not reproduce the deployed software.
+Each component fork carries a reviewable commit series.
+The [inventory](experiments/kenn-lifecycle/candidates/README.md) lists the upstream bases, deployed revisions and checks.
+Two roles run different versions of Forge, and the packaged kwt helper has an extra daemon fix.
+Those differences matter when reproducing a build.
 
 | Upstream tool | Changes carried | What to retest on an upgrade |
 | --- | --- | --- |
-| Git | Two fork commits for ordinary worktree removal and move, plus two patches. One verifies the worktree backlink. The other carries Iliass Ayaou’s existing untracked-file fix, which also affects ordinary Git. | Compare clean, dirty, locked and ignored-file cases in matched plain and annex worktrees. After removal, verify the surviving checkout can still read the same object. [Removal matrix](experiments/kenn-lifecycle/results/git-removal-matrix.json) |
-| kwt | One fork commit recognizes the annex worktree’s Git directory. Two patches initialize annex access on workspace creation and check that removal is safe. | Open a locally available file in a new checkout, including an unlocked file. Try removal with recoverable and sole-copy content. [Creation patch](experiments/kenn-lifecycle/candidates/kwt-annex-create.patch) · [Removal patch](experiments/kenn-lifecycle/candidates/kwt-annex-removal-preflight.patch) |
-| Forge | One fork commit and eight additional patches in `.10`. Six concern workspace registration, creation or deletion. Two address separate deployment issues with fetch locking and Kata links. | Exercise both a registered dataset and a provider-managed clone. Read the file through a Forge-launched agent, then delete the workspace and verify recovery. [Build recipe](experiments/kenn-lifecycle/candidates/build-forge.sh) · [Agent read result](experiments/kenn-lifecycle/results/forge-agent-annex-read.json) |
-| Ghosthub | One fork commit adds an annex inventory test. A native patch covers session-aware removal. The app also ships the patched kwt helper. | Open, resume and remove the same annex worktree through the sidebar. Test the bundled helper as well as the shell command. [Native tests and build](experiments/kenn-lifecycle/ghosthub/) |
+| Git | Five commits cover ordinary removal and move, including the deployed move regression. One verifies the worktree backlink. The other carries Iliass Ayaou’s existing untracked-file fix, which also affects ordinary Git. | Compare clean, dirty, locked and ignored-file cases in matched plain and annex worktrees. After removal, verify the surviving checkout can still read the same object. [Removal matrix](experiments/kenn-lifecycle/results/git-removal-matrix.json) |
+| kwt | One fork commit recognizes the annex worktree’s Git directory. Two further commits initialize annex access on workspace creation and check that removal is safe. | Open a locally available file in a new checkout, including an unlocked file. Try removal with recoverable and sole-copy content. [Creation patch](https://github.com/leej3/kwt/commit/2c76418706613e99730925bab12ef2bdbd00ec08) · [Removal patch](https://github.com/leej3/kwt/commit/cf2cdc7d6783f1539f4699defe8d6b11431ca78d) |
+| Forge | The workspace build (.10) carries seven workspace changes and two fixes for fetch locking and Kata links. The hub (.11) adds browser sign-in. | Exercise both a registered dataset and a provider-managed clone. Read the file through a Forge-launched agent, then delete the workspace and verify recovery. [Build recipe](experiments/kenn-lifecycle/candidates/build-forge.sh) · [Agent read result](experiments/kenn-lifecycle/results/forge-agent-annex-read.json) |
+| Ghosthub | One fork commit adds an annex inventory test. Native changes cover session-aware removal and terminal discovery. The app also ships the patched kwt helper. | Open, resume and remove the same annex worktree through the sidebar. Test the bundled helper as well as the shell command. [Native tests and build](experiments/kenn-lifecycle/ghosthub/) |
 
 DataLad, git-annex, Kata, RoboRev and Docbank participate in the workflow.
 The published build carries no source patches for those tools.
@@ -44,8 +44,8 @@ The move change can be reviewed separately.
 - Keep the independent DataLad named-source retrieval report available for human review.
   A successful result can be misleading when the named source lacks the requested file.
  
-- On each deployment update, record the upstream bases, fork commits and applied patches together.
-  Reapply the series and run each affected component’s regression.
+- On each deployment update, record the upstream bases and deployed commit IDs together.
+  Rebase the series in the component fork and run each affected component’s regression.
   A patch can leave the series when the upstream version passes its regression without it.
 
 ## Reproduce the deployment
@@ -57,5 +57,5 @@ sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
 ~~~
 
 The [candidate guide](experiments/kenn-lifecycle/candidates/README.md) gives the upstream bases and component-specific replay commands.
-The [deployment guide](deployment/README.md) records how to assemble the stack, and the [verification record](deployment/checks.md) identifies which workflows were exercised.
+The [deployment guide](deployment/README.md) describes the dataset workflow, and the [verification record](deployment/checks.md) identifies which workflows were exercised.
 Raw builds and disposable test datasets go under ignored `results/local/`.

@@ -16,27 +16,35 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 REFERENCE = json.loads((HERE.parent / "results/ghosthub-0.15.0-inventory.json").read_text())
 STAGING = ROOT / "results/local"
+# The app and standalone CLI include one daemon working-directory fix beyond Forge’s kwt.
+GHOSTHUB_KWT = (HERE / "kwt.revision").read_text().strip()
 
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
 
-def checkout(name, stage):
+def checkout(name, stage, revision=None):
     component = ROOT / "components" / name
-    revision = run("git", "-C", ROOT, "rev-parse", f"HEAD:components/{name}",
-                   capture_output=True, text=True).stdout.strip()
+    if revision is None:
+        revision = run("git", "-C", ROOT, "rev-parse", f"HEAD:components/{name}",
+                       capture_output=True, text=True).stdout.strip()
+    origin = component
+    if subprocess.run(["git", "-C", component, "cat-file", "-e", revision],
+                      stderr=subprocess.DEVNULL).returncode:
+        origin = run("git", "-C", component, "remote", "get-url", "origin",
+                     capture_output=True, text=True).stdout.strip()
     source = stage / f"{name}-source"
     run("git", "init", "-q", source)
-    run("git", "-C", source, "fetch", "--quiet", "--depth=1", component, revision)
+    run("git", "-C", source, "fetch", "--quiet", "--depth=1", origin, revision)
     run("git", "-C", source, "checkout", "-q", "--detach", "FETCH_HEAD")
     return source, revision
 
 
 def build_remote_helpers(source, resources, revision):
     # A 40-hex version is part of Ghosthub's remote executable handshake.
-    # A tree ID covers both the base and all local overlays, including on rebuild.
-    tree = run("git", "-C", source, "write-tree", capture_output=True, text=True).stdout.strip()
+    # Preserve the deployed handshake when the source tree is identical.
+    tree = run("git", "-C", source, "rev-parse", "HEAD^{tree}", capture_output=True, text=True).stdout.strip()
     flags = f"-s -w -X go.kenn.io/kwt/internal/cmd.version={tree} -X go.kenn.io/kwt/internal/cmd.commit={revision}"
     for system in ("darwin", "linux", "windows"):
         for arch in ("arm64", "amd64"):
@@ -60,10 +68,7 @@ def build_remote_helpers(source, resources, revision):
 
 
 def build_kwt(stage, resources):
-    source, revision = checkout("kwt", stage)
-    run("git", "-C", source, "apply", "--index", HERE / "kwt-daemon-cwd.patch")
-    run("git", "-C", source, "apply", "--index", HERE.parent / "candidates/kwt-annex-removal-preflight.patch")
-    run("git", "-C", source, "apply", "--index", HERE.parent / "candidates/kwt-annex-create.patch")
+    source, revision = checkout("kwt", stage, GHOSTHUB_KWT)
     run("go", "test", "-count=1", "./worktree", "./internal/daemon", "./internal/discovery", "./internal/lifecycle", cwd=source)
     remote_revision = build_remote_helpers(source, resources, revision)
     version = f"{revision[:12]}-annex-{remote_revision[:12]}"
@@ -74,16 +79,14 @@ def build_kwt(stage, resources):
 
 
 def build_native(stage, source):
-    patch = HERE / "native-session-removal.patch"
     if source is None:
         source, _ = checkout("ghosthub", stage)
-        run("git", "-C", source, "apply", patch)
     else:
         expected = run("git", "-C", ROOT, "rev-parse", "HEAD:components/ghosthub", capture_output=True).stdout
         actual = run("git", "-C", source, "rev-parse", "HEAD", capture_output=True).stdout
-        changed = run("git", "-C", source, "diff", "HEAD", capture_output=True).stdout
-        if actual != expected or changed != patch.read_bytes():
-            raise ValueError("Native source must contain the pinned Ghosthub with exactly the removal patch")
+        changed = run("git", "-C", source, "status", "--porcelain", capture_output=True).stdout
+        if actual != expected or changed:
+            raise ValueError("Native source must be clean and match the Ghosthub pin")
     run("make", "build", cwd=source)
     return source / ".build/debug/Ghosthub"
 
