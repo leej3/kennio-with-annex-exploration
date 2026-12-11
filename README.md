@@ -38,9 +38,9 @@ The move change can be reviewed separately.
 ## Remaining work
 
 - Prepare the clean-removal change for upstream review, followed by normal move.
-  Recovery from an interrupted annex move is deferred.
-  Git’s existing restriction on moving a checkout with an installed submodule also applies to plain repositories.
-  The [nested workspace move scope](experiments/kenn-lifecycle/submodule-move-scope.md) describes the proposed Git change, its plain-Git reproducer and the checks for preserving local edits and annex data.
+  The [nested worktree move candidate](experiments/kenn-lifecycle/subdataset-move.md) supports installed DataLad subdatasets and has passed the Git, Forge, and Ghosthub checks.
+  The deployment still uses the earlier Git pin.
+  Recovery from an interrupted move is separate work.
 - Keep the independent DataLad named-source retrieval report available for human review.
   A successful result can be misleading when the named source lacks the requested file.
  

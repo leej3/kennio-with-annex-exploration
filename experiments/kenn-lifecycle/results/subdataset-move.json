@@ -1,0 +1,52 @@
+{
+  "git_base": "bb90f18d64328bb29f218c869058fd07b3ab9009",
+  "git_candidate": "d1ddb1528a2263512f45745e14b0fc8caf77175c",
+  "git_native_suites": {
+    "t2403": {
+      "passed": 44,
+      "expected_failures": 0
+    },
+    "t2405": {
+      "passed": 10,
+      "expected_failures": 1
+    },
+    "t2406": {
+      "passed": 26,
+      "expected_failures": 0
+    }
+  },
+  "datalad_fixture": {
+    "git": "git version 2.56.1",
+    "datalad": "datalad 1.8.0",
+    "git_annex": "10.20261208-g7e446223425fe14533eeaabfb99a449e8ef52ecb",
+    "out_and_back": "all four installed checkouts and absent sibling verified",
+    "staged_gitlink_deletion": "installed child and deletion both survived",
+    "interrupted_move": "repair refused the annex symlink; renaming back restored all checkouts",
+    "sole_copy_sha256": "11ca705a6ebeb5bbe7b51e189ed662dcac80239dad1bdaf0991748210aaf4d3a",
+    "sole_copy_permissions": "0o444",
+    "unlocked_sha256": "e8af97bf7497cb4c3a041cc0767bd0f1d0520446ed57f83119417c242ec3c371",
+    "root_sha256": "4e9185945543320dbba55c70cdf8567ab45a5ceaf9f3a3b52950a6f87be41c46",
+    "sibling_sha256": "4e9185945543320dbba55c70cdf8567ab45a5ceaf9f3a3b52950a6f87be41c46",
+    "sole_copy_key": "SHA256E-s46--11ca705a6ebeb5bbe7b51e189ed662dcac80239dad1bdaf0991748210aaf4d3a.bin",
+    "missing_key": "SHA256E-s33--0057de82f2a2f75fe4691f151079a929284dcec20b1d9850e60539c3ae2194de.bin"
+  },
+  "forge": {
+    "forge_revision": "5a7adf18921d6543d41a97d3defb8f579e3c0f42",
+    "forge_version": "kenn-forge 4d6ec428-annex.10 (5a7adf18921d6543d41a97d3defb8f579e3c0f42) built unknown",
+    "binary_sha256": "8f106590d6d56f73b96782ab7ee4cf3ae90dd8225b81654e0b7bb694a7108314",
+    "browser": "153.0.8010.12",
+    "initial_registration": "first runtime on discovered checkout",
+    "original_record_after_explicit_registration": "same ID at moved path",
+    "runtime_after_reload": "same running session and tmux pane",
+    "layout": "mixed nested DataLad subdatasets",
+    "payload_preserved": true,
+    "edit_read_in_original_pane": true
+  },
+  "ghosthub": {
+    "version": "0.15.0",
+    "build": "442",
+    "isolated_registry": true,
+    "branch_opened": "linked",
+    "terminal_cwd_matches_moved_path": true
+  }
+}

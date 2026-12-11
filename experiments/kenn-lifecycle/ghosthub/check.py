@@ -28,7 +28,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def isolate_tmux(path, tmux, socket_dir):
+def isolate_tmux(path, tmux, socket_dir, *, config=None):
     # Both --socket-name (-L) and absolute sockets (-S) occur in a normal
     # Ghosthub attachment. Keep explicit probes on the same disposable server.
     path.write_text(f"""#!{sys.executable}
@@ -52,7 +52,7 @@ while index < len(args) and args[index].startswith("-"):
             args[index + 1] = str(Path(directory) / f"tmux-{{os.getuid()}}" / name)
         index += 1
     index += 1
-os.execv({tmux!r}, [{tmux!r}, *args])
+os.execv({tmux!r}, [{tmux!r}, *{(["-f", config] if config else [])!r}, *args])
 """)
     path.chmod(0o755)
 

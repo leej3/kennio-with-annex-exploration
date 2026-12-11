@@ -9,6 +9,7 @@ import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
+const workspaceRevision = "5a7adf18921d6543d41a97d3defb8f579e3c0f42";
 const releaseRevision = "0af191d6ebfa6c1102bb8005fa90c442bace4270";
 const archiveName = "forge_0.11.0_darwin_arm64.tar.gz";
 const archiveURL = "https://github.com/kenn-io/forge/releases/download/v0.11.0/" + archiveName;
@@ -50,8 +51,13 @@ async function status(page, path, expected, method, body) {
   return response.body;
 }
 
-for (const annex of [true, false]) {
-test("Follow a moved " + (annex ? "annex" : "plain Git") + " worktree and its live Forge session", async ({ page, request }, testInfo) => {
+const layouts = process.env.KENN_NESTED_MOVE ? ["nested annex"] : ["annex", "plain Git"];
+for (const layout of layouts) {
+test("Follow a moved " + layout + " worktree and its live Forge session", async ({ page, request }, testInfo) => {
+  const nested = layout === "nested annex";
+  const annex = layout !== "plain Git";
+  const candidate = process.env.KENN_PATCHED_FORGE;
+  if (nested) expect(candidate, "Set KENN_PATCHED_FORGE for the nested workspace test").toBeTruthy();
   const patchedGit = process.env.KENN_PATCHED_GIT;
   expect(patchedGit, "Set KENN_PATCHED_GIT to the candidate Git wrapper printed by replay.sh git").toBeTruthy();
   expect([process.platform, process.arch]).toEqual(["darwin", "arm64"]);
@@ -61,9 +67,10 @@ test("Follow a moved " + (annex ? "annex" : "plain Git") + " worktree and its li
   test.skip(!annex && !process.env.KENN_PATCHED_FORGE, "The historical release comparison uses the annex fixture.");
   let root = sandbox, primary = join(root, "primary"), linked = join(root, "linked");
   if (annex) {
+    const fixture = nested ? "subdataset-move.py" : "reproduce.py";
     ({ root, primary, linked } = JSON.parse(run("pixi", [
-      "run", "--locked", "python", "experiments/kenn-lifecycle/reproduce.py",
-      "--fixture-only", "--output", output,
+      "run", "--locked", "python", "experiments/kenn-lifecycle/" + fixture,
+      "--fixture-only", "--output", output, ...(nested ? ["--git", patchedGit] : []),
     ])));
   } else {
     run(patchedGit, ["init", "-q", "-b", "main", primary]);
@@ -76,8 +83,7 @@ test("Follow a moved " + (annex ? "annex" : "plain Git") + " worktree and its li
   mkdirSync(dirname(destination));
   const originalHash = checksum(join(linked, "payload.bin"));
 
-  const candidate = process.env.KENN_PATCHED_FORGE;
-  const forgeRevision = candidate ? "4d6ec428f848d809a5ec3555bed40e5f2d1d89ab" : releaseRevision;
+  const forgeRevision = candidate ? workspaceRevision : releaseRevision;
   const upgrade = candidate && process.env.KENN_FORGE_TEST_UPGRADE === "1";
   const release = join(sandbox, "kenn-forge");
   if (!candidate || upgrade) {
@@ -202,8 +208,11 @@ test("Follow a moved " + (annex ? "annex" : "plain Git") + " worktree and its li
     expect(old, "Project discovery should find the linked annex checkout").toBeDefined();
     if (legacy) expect(old.id).toBe(legacy.worktree);
     const oldRuntime = collection + "/" + old.id + "/runtime";
+    const readAfterMove = nested
+      ? "IFS= read -r line; cat installed/child/grandchild/unlocked.bin; "
+      : "";
     const session = await status(page, oldRuntime + "/sessions", 200, "POST", {
-      command: ["/bin/sh", "-c", "printf 'annex-move-probe\\n'; exec /bin/sleep 120"],
+      command: ["/bin/sh", "-c", "printf 'annex-move-probe\\n'; " + readAfterMove + "exec /bin/sleep 120"],
       session_key: "annex-move-probe", label: sessionLabel,
     });
     expect(session).toMatchObject({ worktree_id: old.id, label: sessionLabel, status: "running" });
@@ -251,6 +260,12 @@ test("Follow a moved " + (annex ? "annex" : "plain Git") + " worktree and its li
         expect(paneFor(legacy.session)).toBe(legacy.pane);
       }
       expect(tmux("capture-pane", "-p", "-t", pane)).toContain("annex-move-probe");
+      if (nested) {
+        tmux("send-keys", "-t", pane, "Enter");
+        await expect.poll(() => tmux("capture-pane", "-p", "-t", pane))
+          .toContain("Uncommitted edit to the unlocked measurement.");
+        expect(paneIdentity()).toBe(initialPane);
+      }
       expect(checksum(join(destination, "payload.bin"))).toBe(originalHash);
       const resultPath = testInfo.outputPath("observation.json");
       writeFileSync(resultPath, JSON.stringify({
@@ -265,8 +280,9 @@ test("Follow a moved " + (annex ? "annex" : "plain Git") + " worktree and its li
         } : {}),
         original_record_after_explicit_registration: "same ID at moved path",
         runtime_after_reload: "same running session and tmux pane",
-        layout: annex ? "annex directory symlink" : "ordinary gitfile",
+        layout: nested ? "mixed nested DataLad subdatasets" : annex ? "annex directory symlink" : "ordinary gitfile",
         payload_preserved: true,
+        ...(nested ? { edit_read_in_original_pane: true } : {}),
       }, null, 2) + "\n");
       await testInfo.attach("observation", { path: resultPath, contentType: "application/json" });
       return;

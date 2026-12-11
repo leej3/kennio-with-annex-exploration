@@ -57,11 +57,9 @@ Refresh Ghosthub.
 If the command is interrupted, keep both locations and the shared Git directory intact.
 The installed Git retains its standard repair command.
 Automatic recovery for an interrupted annex move needs additional changes and is deferred.
-[Recovery assessment](../experiments/kenn-lifecycle/candidates/README.md#personal-git-and-kwt-deployment) Git itself refuses an in-place move with a populated submodule, including an ordinary Git child.
-The annex move patch retains upstream's check.
-In a disposable ordinary Git repository, moving the directory one level deeper and repairing the parent left the child's relative Git metadata path pointing to the wrong directory.
-A recursive move feature would need to update those paths and preserve child state through an interrupted move.
-[Plain Git reproducer](../experiments/kenn-lifecycle/submodule-move.sh) · [Git worktree documentation](https://git-scm.com/docs/git-worktree#_bugs) A second checkout is appropriate when you actually want a second task based on saved work.
+The deployed Git refuses moves with an installed submodule.
+A [tested candidate](../experiments/kenn-lifecycle/subdataset-move.md) adds same-filesystem moves for those checkouts.
+A second checkout is appropriate when you actually want a second task based on saved work.
 It leaves the original directory, unsaved child edits and terminal in place.
 
 ## Delete a finished workspace

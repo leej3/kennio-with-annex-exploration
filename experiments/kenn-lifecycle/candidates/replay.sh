@@ -8,8 +8,8 @@ if [ ! -f "$here/replay.sh" ]; then
     exit 2
 fi
 case "${1:-}" in
-    git|kwt|forge|forge-annex|ghosthub|personal-lifecycle) target=$1 ;;
-    *) echo "Usage: sh replay.sh git|kwt|forge|forge-annex|ghosthub|personal-lifecycle" >&2; exit 2 ;;
+    git|git-subdataset-move|kwt|forge|forge-annex|ghosthub|personal-lifecycle) target=$1 ;;
+    *) echo "Usage: sh replay.sh git|git-subdataset-move|kwt|forge|forge-annex|ghosthub|personal-lifecycle" >&2; exit 2 ;;
 esac
 if [ "$(uname -s)" = Darwin ] && [ -n "${DEVELOPER_DIR:-}" ]; then
     SDKROOT=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
@@ -33,7 +33,12 @@ source_at() {
 }
 
 prepare_git() {
-    source_at git
+    if [ "$target" = git-subdataset-move ]; then
+        source_at git bb90f18d64328bb29f218c869058fd07b3ab9009
+        git -C "$run/git" apply "$here/git-subdataset-worktree-move.patch"
+    else
+        source_at git
+    fi
     make -C "$run/git" -j "${JOBS:-4}" all NO_RUST=YesPlease NO_GETTEXT=YesPlease
     printf 'Candidate Git wrapper: %s\n' "$run/git/bin-wrappers/git"
 }
@@ -43,7 +48,7 @@ annex_executable() {
 }
 
 case "$target" in
-    git|personal-lifecycle)
+    git|git-subdataset-move|personal-lifecycle)
         prepare_git
         (
             cd "$run/git/t"
@@ -51,6 +56,11 @@ case "$target" in
             ./t2405-worktree-submodule.sh
             ./t2406-worktree-repair.sh
         )
+        if [ "$target" = git-subdataset-move ]; then
+            pixi run --locked python experiments/kenn-lifecycle/subdataset-move.py \
+                --git "$run/git/bin-wrappers/git" --output "$run"
+            exit
+        fi
         pixi run --locked python experiments/kenn-lifecycle/git-removal-matrix.py \
             --candidate "$run/git/bin-wrappers/git"
         if [ "$target" = personal-lifecycle ]; then
