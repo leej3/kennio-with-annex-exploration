@@ -40,7 +40,7 @@ The move change can be reviewed separately.
 - Prepare the clean-removal change for upstream review, followed by normal move.
   Recovery from an interrupted annex move is deferred.
   Git’s existing restriction on moving a checkout with an installed submodule also applies to plain repositories.
-  [Plain Git reproducer](experiments/kenn-lifecycle/submodule-move.sh)
+  The [nested workspace move scope](experiments/kenn-lifecycle/submodule-move-scope.md) describes the proposed Git change, its plain-Git reproducer and the checks for preserving local edits and annex data.
 - Keep the independent DataLad named-source retrieval report available for human review.
   A successful result can be misleading when the named source lacks the requested file.
  
