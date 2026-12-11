@@ -1,58 +1,54 @@
-# Kennio with DataLad, git-annex and Git submodules
+# Using Kennio with git-annex and DataLad
 
-Can you take a task from Kata, work on it in a Kenn workspace, review the change and keep its results when the repository contains scientific data?
-This repository records the working personal deployment, the bugs found along that path, and how to reproduce the fixes.
-Start with the [daily-use guide](deployment/README.md) to use the stack or the [deployment checks](deployment/checks.md) to see what ran.
+I use DataLad and git-annex to track my scientific work, and I want to use Kennio to work on those datasets.
+This repository tracks the patches my deployment needs, the tests that justify carrying them, and the changes upstream maintainers could review independently.
 
-**Deployment status on December 10.** The Debian hub and enrolled Mac spoke both passed their readiness checks on Forge .10.
-Codex launched through the Mac spoke, verified the work disk and read an annexed file in its workspace.
-Ghosthub and shell kwt passed their Mac workspace tests.
-[Deployment checks](deployment/checks.md) · [Agent read result](experiments/kenn-lifecycle/results/forge-agent-annex-read.json)
+## What I carry
+
+The table describes the published Forge `.10` build and its companion tools.
+Each component under `components/` pins a fork commit.
+The deployment then applies the patch files listed in the [candidate guide](experiments/kenn-lifecycle/candidates/README.md).
+Updating a fork alone does not reproduce the deployed software.
+
+| Upstream tool | Changes carried | What to retest on an upgrade |
+| --- | --- | --- |
+| Git | Two fork commits for ordinary worktree removal and move, plus two patches. One verifies the worktree backlink. The other carries Iliass Ayaou’s existing untracked-file fix, which also affects ordinary Git. | Compare clean, dirty, locked and ignored-file cases in matched plain and annex worktrees. After removal, verify the surviving checkout can still read the same object. [Removal matrix](experiments/kenn-lifecycle/results/git-removal-matrix.json) |
+| kwt | One fork commit recognizes the annex worktree’s Git directory. Two patches initialize annex access on workspace creation and check that removal is safe. | Open a locally available file in a new checkout, including an unlocked file. Try removal with recoverable and sole-copy content. [Creation patch](experiments/kenn-lifecycle/candidates/kwt-annex-create.patch) · [Removal patch](experiments/kenn-lifecycle/candidates/kwt-annex-removal-preflight.patch) |
+| Forge | One fork commit and eight additional patches in `.10`. Six concern workspace registration, creation or deletion. Two address separate deployment issues with fetch locking and Kata links. | Exercise both a registered dataset and a provider-managed clone. Read the file through a Forge-launched agent, then delete the workspace and verify recovery. [Build recipe](experiments/kenn-lifecycle/candidates/build-forge.sh) · [Agent read result](experiments/kenn-lifecycle/results/forge-agent-annex-read.json) |
+| Ghosthub | One fork commit adds an annex inventory test. A native patch covers session-aware removal. The app also ships the patched kwt helper. | Open, resume and remove the same annex worktree through the sidebar. Test the bundled helper as well as the shell command. [Native tests and build](experiments/kenn-lifecycle/ghosthub/) |
+
+DataLad, git-annex, Kata, RoboRev and Docbank participate in the workflow.
+The published build carries no source patches for those tools.
+The [review and attachment examples](experiments/kenn-lifecycle/documents-and-reviews.md) show how to review a child dataset’s changes and retain a selected output.
 
 ## What a workspace should do
 
-Forge gives a task, branch or pull request its own checkout and can start a terminal or coding agent there. kwt manages linked Git worktrees.
-Ghosthub gives those worktrees a native terminal on the Mac.
-Returning to an existing workspace resumes its work.
-Creating a new workspace starts from a saved revision and gives the new task its own working files.
-RoboRev reviews Git changes, Kata tracks the task, and Docbank stores versions of the documents you choose to keep.
-[Forge overview](https://forge.kenn.io/)
+A new Kenn workspace starts at the saved revision.
+With a local annex source, files already present should open there.
+A separate managed clone may need an explicit content fetch.
+A parent dataset pins its child’s commit, so save edits in the child and record its new revision in the parent.
+[Git and DataLad workflow results](experiments/kenn-lifecycle/results/scientific-workflows.json)
 
-An annex changes what Git records.
-A commit can name a file whose bytes live in a separate content store.
-A submodule entry names a commit in another repository.
-A DataLad project can use both mechanisms at once.
-The tests below ask whether Kenn preserves the ordinary workspace workflow and still respects those two facts.
+The first upstream case is ordinary removal of a **clean** annex worktree.
+Stock Git can reject it because git-annex uses a directory symlink for its Git metadata.
+The candidate checks that the link points to that worktree’s own registration and applies Git’s usual removal rules.
+The move change can be reviewed separately.
+[DataLad report](https://github.com/datalad/datalad/issues/7763) · [git-annex report](https://git-annex.branchable.com/bugs/git_worktree_remove_fails/) · [Independent untracked-file proposal](https://github.com/gitgitgadget/git/pull/2354)
 
-| When you… | What to expect with scientific repositories |
-| --- | --- |
-| Start a task from a local dataset | A task branch gets its own checkout. A locked or unlocked annex file already on the work disk is readable when the workspace opens. A fresh managed clone knows which files the commit names and waits for you to retrieve any missing bytes. [kwt creation patch](experiments/kenn-lifecycle/candidates/kwt-annex-create.patch) |
-| Open a subdataset, edit it and save | The parent selects a particular child commit. Install the child you need with `datalad get -n child`, then get the files you need. Ordinary `git add` and `datalad save` both record edits to unlocked annex files. Save the child and record its new revision in the parent. A second task starts from what the parent recorded. An unfinished edit belongs to the first checkout and stays there when you resume it. [Ordinary Git and DataLad results](experiments/kenn-lifecycle/results/scientific-workflows.json) · [Workflow guide](deployment/README.md#use-a-scientific-workspace) |
-| Review a change or retain an output | RoboRev can review the parent commit and the child commit range. The parent diff shows the change in child revision. The child diff contains the file edits. A Kata attachment sends the selected file's available bytes to Docbank. For a standalone Docbank import, fetch the document you want and copy it with `cp -L` so the importer receives a regular file. [Review and import examples](experiments/kenn-lifecycle/documents-and-reviews.md) |
-| Return to a project or terminal | Forge and Ghosthub should recognize the existing worktree and its session through git-annex's verified `.git` symlink. Re-registering a moved checkout preserves the Forge record. A different checkout at the old path must never inherit its pane. [Forge regressions](experiments/kenn-lifecycle/candidates/forge-registration.patch) · [native app replay](experiments/kenn-lifecycle/ghosthub/) |
-| Move a checkout | Patched Git moves a linked annex checkout with the ordinary command. Its branch, editable files and locally available data follow it. Recovery after an interrupted annex move is deferred. Upstream Git refuses to move a linked checkout containing an installed submodule, including a plain Git child. This restriction also applies to the deployed Git. [Plain Git reproducer](experiments/kenn-lifecycle/submodule-move.sh) · [Git’s worktree manual](https://git-scm.com/docs/git-worktree) |
-| Delete a finished Forge workspace | Delete removes the managed checkout, its installed children and its terminal sessions when the child work is recoverable. The main source repository stays in place. If the initial check finds unsaved child work or a sole data copy, you can finish or save it in the same terminal. Ignored files are discarded just as in an ordinary Git checkout. A genuinely untracked file blocks normal Delete. Forge also cleans up branches it created. Merge or push the workspace commits you intend to keep before deleting it. [Daily guide](deployment/README.md#delete-a-finished-workspace) |
+## Remaining work
 
-The first Git change for upstream is small in scope.
-With stock Git, a perfectly clean annex worktree can fail ordinary removal because git-annex represents its `.git` entry as a symlink to the checkout’s administrative directory.
-The candidate verifies both ends of that link, then applies the usual Git checks.
-Removing one checkout preserves the saved branch, the other checkout’s file and the shared annex object with its original permissions.
-A separate Git proposal fixes a case in ordinary repositories where hiding untracked files from `git status` also lets removal delete them.
-The personal Git includes both changes.
-[Matching DataLad report](https://github.com/datalad/datalad/issues/7763) · [Matching git-annex report](https://git-annex.branchable.com/bugs/git_worktree_remove_fails/) · [Untracked-files proposal](https://github.com/gitgitgadget/git/pull/2354) · [Matched results](experiments/kenn-lifecycle/results/git-removal-matrix.json)
+- Prepare the clean-removal change for upstream review, followed by normal move.
+  Recovery from an interrupted annex move is deferred.
+  Git’s existing restriction on moving a checkout with an installed submodule also applies to plain repositories.
+  [Plain Git reproducer](experiments/kenn-lifecycle/submodule-move.sh)
+- Keep the independent DataLad named-source retrieval report available for human review.
+  A successful result can be misleading when the named source lacks the requested file.
+ 
+- On each deployment update, record the upstream bases, fork commits and applied patches together.
+  Reapply the series and run each affected component’s regression.
+  A patch can leave the series when the upstream version passes its regression without it.
 
-Provider-managed checkouts take a different path through Forge.
-A new managed clone starts with Git history and no annex payload.
-Forge previously exposed the bare clone's settings to its linked checkout, so an explicit fetch could leave the file unreadable.
-The patch gives the checkout its own working-tree setting.
-The regression fetches the actual bytes from a private source and verifies that the managed clone remains bare.
-[Fix and provider-workspace regression](experiments/kenn-lifecycle/candidates/forge-managed-clone-annex.patch)
-
-The deployed stack has one Forge hub, one Mac workspace host, one Ghosthub installation and one Kata attachment vault.
-Ordinary Git and scientific projects use the same commands and services.
-The [deployment record](deployment/checks.md) identifies the tested entry points and the limits of the evidence.
-
-## Reproduce or review a change
+## Reproduce the deployment
 
 ~~~sh
 git clone --recurse-submodules https://github.com/leej3/kennio-with-annex-exploration.git
@@ -60,12 +56,6 @@ cd kennio-with-annex-exploration
 sh experiments/kenn-lifecycle/candidates/replay.sh personal-lifecycle
 ~~~
 
-The [candidate guide](experiments/kenn-lifecycle/candidates/README.md) maps the Git, kwt, Forge and Ghosthub forks to upstream commits, overlays and native regressions.
-The [integration guide](experiments/kenn-lifecycle/README.md) covers disposable workspaces and browser tests.
-Maintainers can run a single component's regression independently.
-
-The current scientific environment targets Apple Silicon on macOS 15 or later.
-Pixi locks DataLad and git-annex.
-The deployment builds the patched Git separately.
-Synthetic datasets, builds and raw output live under ignored `results/local/`.
-The repository tracks the scripts, small results and source revisions.
+The [candidate guide](experiments/kenn-lifecycle/candidates/README.md) gives the upstream bases and component-specific replay commands.
+The [deployment guide](deployment/README.md) records how to assemble the stack, and the [verification record](deployment/checks.md) identifies which workflows were exercised.
+Raw builds and disposable test datasets go under ignored `results/local/`.
