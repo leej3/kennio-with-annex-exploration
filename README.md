@@ -12,9 +12,9 @@ Those differences matter when reproducing a build.
 
 | Upstream tool | Changes carried | What to retest on an upgrade |
 | --- | --- | --- |
-| Git | Five commits cover ordinary removal and move, including the deployed move regression. One verifies the worktree backlink. The other carries Iliass Ayaou’s existing untracked-file fix, which also affects ordinary Git. | Compare clean, dirty, locked and ignored-file cases in matched plain and annex worktrees. After removal, verify the surviving checkout can still read the same object. [Removal matrix](experiments/kenn-lifecycle/results/git-removal-matrix.json) |
+| Git | Six commits cover ordinary removal and move, including the deployed move regression. One verifies the worktree backlink. The other carries Iliass Ayaou’s existing untracked-file fix, which also affects ordinary Git. | Compare clean, dirty, locked and ignored-file cases in matched plain and annex worktrees. After removal, verify the surviving checkout can still read the same object. [Removal matrix](experiments/kenn-lifecycle/results/git-removal-matrix.json) |
 | kwt | One fork commit recognizes the annex worktree’s Git directory. Two further commits initialize annex access on workspace creation and check that removal is safe. | Open a locally available file in a new checkout, including an unlocked file. Try removal with recoverable and sole-copy content. [Creation patch](https://github.com/leej3/kwt/commit/2c76418706613e99730925bab12ef2bdbd00ec08) · [Removal patch](https://github.com/leej3/kwt/commit/cf2cdc7d6783f1539f4699defe8d6b11431ca78d) |
-| Forge | The workspace build (.10) carries seven workspace changes and two fixes for fetch locking and Kata links. The hub (.11) adds browser sign-in. | Exercise both a registered dataset and a provider-managed clone. Read the file through a Forge-launched agent, then delete the workspace and verify recovery. [Build recipe](experiments/kenn-lifecycle/candidates/build-forge.sh) · [Agent read result](experiments/kenn-lifecycle/results/forge-agent-annex-read.json) |
+| Forge | The workspace build (.12) also uses kwt to place new local worktrees. The hub (.11) adds browser sign-in. | Exercise both a registered dataset and a provider-managed clone. Read the file through a Forge-launched agent, then delete the workspace and verify recovery. [Build recipe](experiments/kenn-lifecycle/candidates/build-forge.sh) · [Agent read result](experiments/kenn-lifecycle/results/forge-agent-annex-read.json) |
 | Ghosthub | One fork commit adds an annex inventory test. Native changes cover session-aware removal and terminal discovery. The app also ships the patched kwt helper. | Open, resume and remove the same annex worktree through the sidebar. Test the bundled helper as well as the shell command. [Native tests and build](experiments/kenn-lifecycle/ghosthub/) |
 
 DataLad, git-annex, Kata, RoboRev and Docbank participate in the workflow.
@@ -39,7 +39,7 @@ The move change can be reviewed separately.
 
 - Prepare the clean-removal change for upstream review, followed by normal move.
   The [nested worktree move candidate](experiments/kenn-lifecycle/subdataset-move.md) supports installed DataLad subdatasets and has passed the Git, Forge, and Ghosthub checks.
-  The deployment still uses the earlier Git pin.
+  The deployed Git now includes this commit.
   Recovery from an interrupted move is separate work.
 - Keep the independent DataLad named-source retrieval report available for human review.
   A successful result can be misleading when the named source lacks the requested file.

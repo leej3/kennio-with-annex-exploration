@@ -31,9 +31,9 @@
     "missing_key": "SHA256E-s33--0057de82f2a2f75fe4691f151079a929284dcec20b1d9850e60539c3ae2194de.bin"
   },
   "forge": {
-    "forge_revision": "5a7adf18921d6543d41a97d3defb8f579e3c0f42",
-    "forge_version": "kenn-forge 4d6ec428-annex.10 (5a7adf18921d6543d41a97d3defb8f579e3c0f42) built unknown",
-    "binary_sha256": "8f106590d6d56f73b96782ab7ee4cf3ae90dd8225b81654e0b7bb694a7108314",
+    "forge_revision": "8c4ad70b4b2fb28286f056d5c6d416156041a7bf",
+    "forge_version": "kenn-forge 4d6ec428-annex.12 (8c4ad70b4b2fb28286f056d5c6d416156041a7bf) built unknown",
+    "binary_sha256": "e90eea7fc1b0d901ffc4acac6b1e3681bf94fa203bf169e581d676d4ae63e2d8",
     "browser": "153.0.8010.12",
     "initial_registration": "first runtime on discovered checkout",
     "original_record_after_explicit_registration": "same ID at moved path",

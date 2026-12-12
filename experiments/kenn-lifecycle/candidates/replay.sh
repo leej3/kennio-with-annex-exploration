@@ -33,12 +33,7 @@ source_at() {
 }
 
 prepare_git() {
-    if [ "$target" = git-subdataset-move ]; then
-        source_at git bb90f18d64328bb29f218c869058fd07b3ab9009
-        git -C "$run/git" apply "$here/git-subdataset-worktree-move.patch"
-    else
-        source_at git
-    fi
+    source_at git
     make -C "$run/git" -j "${JOBS:-4}" all NO_RUST=YesPlease NO_GETTEXT=YesPlease
     printf 'Candidate Git wrapper: %s\n' "$run/git/bin-wrappers/git"
 }

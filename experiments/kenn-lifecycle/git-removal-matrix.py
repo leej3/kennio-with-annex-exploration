@@ -220,12 +220,17 @@ def sample(root, git, *, annex, patched):
     path = checkout("with-child")
     g("-c", "protocol.file.allow=always", "submodule", "update", "--init", cwd=path)
     error = "working trees containing submodules cannot be moved or removed"
-    remove(path, failure=error)
-    g("worktree", "move", str(path), str(root / "child-move"), failure=error)
+    if patched:
+        remove(path, failure="working trees containing submodules cannot be removed")
+        g("worktree", "move", str(path), str(root / "child-move"))
+        path = root / "child-move"
+    else:
+        remove(path, failure=error)
+        g("worktree", "move", str(path), str(root / "child-move"), failure=error)
     assert (path / "child/measurement.txt").read_bytes() == data
     remove(path, "--force")
     assert (child / "measurement.txt").read_bytes() == data
-    observations["populated_submodule"] = "ordinary move and removal refused; forced removal left original child intact"
+    observations["populated_submodule"] = ("move passed" if patched else "move refused") + ", ordinary removal refused, original child intact after force"
 
     observations["shared_store"] = "object bytes and file/directory modes unchanged"
     observations["retained_branches"] = sorted(g("for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines())

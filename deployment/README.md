@@ -57,8 +57,7 @@ Refresh Ghosthub.
 If the command is interrupted, keep both locations and the shared Git directory intact.
 The installed Git retains its standard repair command.
 Automatic recovery for an interrupted annex move needs additional changes and is deferred.
-The deployed Git refuses moves with an installed submodule.
-A [tested candidate](../experiments/kenn-lifecycle/subdataset-move.md) adds same-filesystem moves for those checkouts.
+The deployed Git supports [same-filesystem moves with installed submodules](../experiments/kenn-lifecycle/subdataset-move.md).
 A second checkout is appropriate when you actually want a second task based on saved work.
 It leaves the original directory, unsaved child edits and terminal in place.
 

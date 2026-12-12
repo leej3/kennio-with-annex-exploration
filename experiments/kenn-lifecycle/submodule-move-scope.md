@@ -6,7 +6,7 @@ Someone editing an unlocked annex file in a grandchild should be able to open it
 
 ## Why the move fails today
 
-The deployed Git (`bb90f18d64`) accepts an annex worktree’s top-level `.git` symlink but refuses a move with an installed child.
+The earlier Git build (`bb90f18d64`) accepts an annex worktree’s top-level `.git` symlink but refuses a move with an installed child.
 The plain-Git reproducer also shows why removing that check is insufficient.
 After moving the parent one directory deeper by hand and repairing it, Git recognizes the parent but cannot find the child’s repository.
 Moving back and repairing the parent makes the original child edit accessible again.

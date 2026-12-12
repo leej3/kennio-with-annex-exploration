@@ -9,13 +9,15 @@ Inspect each commit against its parent; later changes can depend on earlier ones
 ## Git
 
 Upstream base [`03b41523c5`](https://github.com/git/git/commit/03b41523c576f26ad34085378717a0c1b287470f).
-[Full series](https://github.com/leej3/git/compare/03b41523c576f26ad34085378717a0c1b287470f...bb90f18d64328bb29f218c869058fd07b3ab9009).
+[Full series](https://github.com/leej3/git/compare/03b41523c576f26ad34085378717a0c1b287470f...d1ddb1528a2263512f45745e14b0fc8caf77175c).
 
 - [`90a34ebd2c`](https://github.com/leej3/git/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997) validate directory symlinks on removal.
 - [`953464a690`](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8) preserve directory symlinks when moving.
 - [`644c5bcc5b`](https://github.com/leej3/git/commit/644c5bcc5b07f247f5470283575ffc8e5311e7ac) verify the backlink before removing an annex checkout.
 - [`b7785f4da4`](https://github.com/leej3/git/commit/b7785f4da42f2aacc34929b32115ec256c515847) check untracked files regardless of status preferences — Iliass Ayaou’s [upstream proposal](https://github.com/gitgitgadget/git/pull/2354).
 - [`bb90f18d64`](https://github.com/leej3/git/commit/bb90f18d64328bb29f218c869058fd07b3ab9009) exercise the deployed move refusal for a mismatched backlink.
+
+- [`d1ddb1528a`](https://github.com/leej3/git/commit/d1ddb1528a2263512f45745e14b0fc8caf77175c) move installed children with a linked checkout on the same filesystem.
 
 ## kwt
 
@@ -24,7 +26,8 @@ Upstream base [`fb10b1556c`](https://github.com/kenn-io/kwt/commit/fb10b1556ccdf
 
 - [`cc178d9a15`](https://github.com/leej3/kwt/commit/cc178d9a1517127648829f81f8e4639b91130bb6) recognize registered directory symlinks.
 - [`2c76418706`](https://github.com/leej3/kwt/commit/2c76418706613e99730925bab12ef2bdbd00ec08) initialize annex access when creating a checkout.
-- [`cf2cdc7d67`](https://github.com/leej3/kwt/commit/cf2cdc7d6783f1539f4699defe8d6b11431ca78d) check annex and submodule recovery before removal — Forge dependency pin.
+- [`cf2cdc7d67`](https://github.com/leej3/kwt/commit/cf2cdc7d6783f1539f4699defe8d6b11431ca78d) check annex and submodule recovery before removal — Forge hub dependency pin.
+- [`9718a6f086`](https://github.com/leej3/kwt/commit/9718a6f08658fb0822979a10e336e9722f264904) expose the configured destination for Forge .12.
 - [`a0ce042ec5`](https://github.com/leej3/kwt/commit/a0ce042ec5711a081eeea7702d43b0242aec946b) start sessions in the requested working directory — shell and Ghosthub helper pin.
 
 ## Forge
@@ -40,7 +43,8 @@ Upstream base [`81d62533e8`](https://github.com/kenn-io/forge/commit/81d62533e83
 - [`7d0b4b7b61`](https://github.com/leej3/forge/commit/7d0b4b7b6197f8f5c5a64cf89c51aade9b0e9ef9) verify managed child work before removal.
 - [`dbce48135c`](https://github.com/leej3/forge/commit/dbce48135c83dbd1dda4e88a333b90771e2ffcd6) use ordinary Git removal for clean worktrees.
 - [`0455deb1ce`](https://github.com/leej3/forge/commit/0455deb1ce28906f63f679d411d520378ed3bc97) resolve pull request task links through the hub.
-- [`5a7adf1892`](https://github.com/leej3/forge/commit/5a7adf18921d6543d41a97d3defb8f579e3c0f42) recover reported stale locks on macOS — workspace build .10.
+- [`5a7adf1892`](https://github.com/leej3/forge/commit/5a7adf18921d6543d41a97d3defb8f579e3c0f42) recover reported stale locks on macOS — previous workspace build .10.
+- [`8c4ad70b4b`](https://github.com/leej3/forge/commit/8c4ad70b4b2fb28286f056d5c6d416156041a7bf) place new local workspaces with kwt in .12 when `KENN_FORGE_LOCAL_WORKTREE_PLACEMENT=kwt`.
 - [`18bdd58c77`](https://github.com/leej3/forge/commit/18bdd58c77604ff5dacbf077c83a6843b2919bf2) sign readers in at their requested Forge page — hub build .11.
 
 ## Ghosthub
@@ -131,7 +135,7 @@ They need no live projects, provider credentials, or data hub.
 
 | Check | Before the candidate | With the candidate |
 | --- | --- | --- |
-| Git move and removal | Stock 2.56.1 rejects the annex `.git` directory symlink. In a plain checkout it discards ignored files and can also discard untracked files when `status.showUntrackedFiles=no`. | The installed Git moved a private annex checkout and removed an ignored-only checkout. Both plain and annex worktrees refused genuinely untracked files with either status setting. Native tests passed for move/removal (38), submodules (10 plus one known upstream breakage), and standard repair (26). [Comparison](../results/git-removal-matrix.json) · [DataLad result](../results/workstation-lifecycle.json) |
+| Git move and removal | Stock 2.56.1 rejects the annex `.git` directory symlink. In a plain checkout it discards ignored files and can also discard untracked files when `status.showUntrackedFiles=no`. | The installed Git moved a private annex checkout and removed an ignored-only checkout. Both plain and annex worktrees refused genuinely untracked files with either status setting. Native tests passed for move/removal (44), submodules (10 plus one known upstream breakage), and standard repair (26). [Comparison](../results/git-removal-matrix.json) · [DataLad result](../results/workstation-lifecycle.json) |
 | kwt ownership | The added test failed with a worktree repository mismatch. The helper shipped with Ghosthub also omitted the annex worktree. | The kwt test bootstrap, worktree, Git, and lifecycle packages passed. The same private annex was visible through the candidate helper. |
 | Forge re-registration | The native test found a newly allocated ID after the move. | The relocation regression and project database suite passed. An earlier run passed the full workspace API suite. One repeat under concurrent compilation failed the tmux hook-enrichment test, which passed when rerun by itself. The direct git-annex variation preserved the record ID and stored session association with candidate Git and kwt. |
 | Ghosthub contract | The new native test failed using the helper shipped with Ghosthub 0.15.0. Inventory returned status 1 and no worktrees. This matches the [released app's sidebar](../README.md#ghosthub-release-on-macos). | All 19 contract tests passed with candidate kwt, Xcode 26.0.1, and Zig 0.17.0 on macOS 27.0.1 arm64. The new annex test asserted the linked branch, resolved path, and session name. |

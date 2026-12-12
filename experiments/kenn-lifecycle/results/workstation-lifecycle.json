@@ -10,7 +10,7 @@
     "dirty_removal": "refused",
     "ignored_removal": "removed",
     "clean_removal": "passed",
-    "populated_submodule": "move and removal refused",
+    "populated_submodule": "move passed, removal refused",
     "annex_with_subdataset": "both linked datasets can read the shared annex payload",
     "second_checkout_with_subdataset": "saved child reproduced, source edits retained"
   }

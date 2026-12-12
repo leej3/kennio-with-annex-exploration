@@ -159,9 +159,15 @@ def main():
     if not (linked_child / ".git").is_file():
         raise RuntimeError("Submodule control was not initialized")
     error = "working trees containing submodules cannot be moved or removed"
-    git(superproject, "worktree", "move", "--", str(submodule_worktree), str(root / "submodule-moved"), custom=True, expect=error)
+    if args.patched:
+        moved = root / "submodule-moved"
+        git(superproject, "worktree", "move", "--", str(submodule_worktree), str(moved), custom=True)
+        git(superproject, "worktree", "move", "--", str(moved), str(submodule_worktree), custom=True)
+        error = "working trees containing submodules cannot be removed"
+    else:
+        git(superproject, "worktree", "move", "--", str(submodule_worktree), str(root / "submodule-moved"), custom=True, expect=error)
     git(superproject, "worktree", "remove", "--", str(submodule_worktree), custom=True, expect=error)
-    observations["populated_submodule"] = "move and removal refused"
+    observations["populated_submodule"] = "move passed, removal refused" if args.patched else "move and removal refused"
     # Start an independent branch at the source's saved commit. Leave local edits
     # and initialized submodule repositories at the source intact.
     (linked_child / "unsaved.txt").write_text("Only in the source checkout\n", encoding="utf-8")

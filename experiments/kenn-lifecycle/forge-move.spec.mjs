@@ -9,7 +9,7 @@ import { createServer } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
-const workspaceRevision = "5a7adf18921d6543d41a97d3defb8f579e3c0f42";
+const workspaceRevision = "8c4ad70b4b2fb28286f056d5c6d416156041a7bf";
 const releaseRevision = "0af191d6ebfa6c1102bb8005fa90c442bace4270";
 const archiveName = "forge_0.11.0_darwin_arm64.tar.gz";
 const archiveURL = "https://github.com/kenn-io/forge/releases/download/v0.11.0/" + archiveName;
@@ -95,7 +95,7 @@ test("Follow a moved " + layout + " worktree and its live Forge session", async 
   const forge = candidate ? resolve(candidate) : release;
   const version = run(forge, ["version"]);
   expect(version).toContain(forgeRevision);
-  if (candidate) expect(version).toContain("annex.10");
+  if (candidate) expect(version).toContain("annex.12");
 
   const port = await loopbackPort();
   const baseURL = "http://127.0.0.1:" + port;
@@ -120,6 +120,7 @@ test("Follow a moved " + layout + " worktree and its live Forge session", async 
     SHELL: "/bin/sh",
     USER: process.env.USER,
     TMPDIR: sandbox,
+    KENN_FORGE_LOCAL_WORKTREE_PLACEMENT: "kwt",
     KENN_FORGE_HOME: join(sandbox, "forge-home"),
     KWT_HOME: join(sandbox, "kwt-home"),
     GIT_CONFIG_GLOBAL: "/dev/null",

@@ -14,7 +14,7 @@
     "normal_move": "relative backlink updated; .git representation, local edit, branch and payload preserved",
     "identity": "wrong admin and displaced backlink refused, including force",
     "permission_error": "nonzero; residual file retained; Git removed the administrative entry",
-    "populated_submodule": "ordinary move and removal refused; forced removal left original child intact",
+    "populated_submodule": "move refused, ordinary removal refused, original child intact after force",
     "shared_store": "object bytes and file/directory modes unchanged",
     "retained_branches": [
       "clean",
@@ -45,7 +45,7 @@
     "normal_move": "relative backlink updated; .git representation, local edit, branch and payload preserved",
     "identity": "wrong admin and displaced backlink refused, including force",
     "permission_error": "nonzero; residual file retained; Git removed the administrative entry",
-    "populated_submodule": "ordinary move and removal refused; forced removal left original child intact",
+    "populated_submodule": "move passed, ordinary removal refused, original child intact after force",
     "shared_store": "object bytes and file/directory modes unchanged",
     "retained_branches": [
       "clean",
@@ -77,7 +77,7 @@
     "identity": "wrong admin and displaced backlink refused, including force",
     "malformed_backlink": "checkout directory without /.git refused on force removal and move",
     "permission_error": "nonzero; residual file retained; Git removed the administrative entry",
-    "populated_submodule": "ordinary move and removal refused; forced removal left original child intact",
+    "populated_submodule": "move passed, ordinary removal refused, original child intact after force",
     "shared_store": "object bytes and file/directory modes unchanged",
     "retained_branches": [
       "clean",

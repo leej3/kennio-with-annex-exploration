@@ -24,7 +24,7 @@ pixi run --locked python experiments/kenn-lifecycle/reproduce.py --git "$candida
 
 The candidate run checks the .git symlink and hashes the annex payload after moving.
 It verifies that Git refuses untracked files, removes ignored-only and clean checkouts, and preserves the shared payload and branch.
-The populated submodule control uses a DataLad subdataset and verifies that both versions of Git refuse move and removal.
+The populated submodule control uses a DataLad subdataset and verifies that patched Git moves the linked checkout and that both versions refuse ordinary removal.
 [Stock Git result](results/pixi-baseline.json), [installed Git result](results/workstation-lifecycle.json), [removal comparison](results/git-removal-matrix.json)
 
 The [personal deployment replay](candidates/README.md#personal-git-and-kwt-deployment) compares a normal move and removal on plain and annex checkouts and combines an annex dataset with a populated Git submodule.

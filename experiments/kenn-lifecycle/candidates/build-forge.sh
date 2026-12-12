@@ -6,7 +6,7 @@ root=$(pwd -P)
 # browser sign-in change and remains independently reproducible.
 case "${1:-hub}" in
     hub) version=4d6ec428-annex.11 ;;
-    workspace) version=4d6ec428-annex.10 ;;
+    workspace) version=4d6ec428-annex.12 ;;
     *) echo "usage: $0 [hub|workspace]" >&2; exit 2 ;;
 esac
 mkdir -p "$root/results/local"
@@ -14,10 +14,13 @@ out=$(mktemp -d "$root/results/local/forge-build.XXXXXX")
 printf 'Build directory: %s\n' "$out"
 for name in forge kwt; do
     revision=$(git ls-tree HEAD "components/$name" | awk '{print $3}')
-    if [ "$name" = forge ] && [ "${1:-hub}" = workspace ]; then
-        revision=5a7adf18921d6543d41a97d3defb8f579e3c0f42
-        git -C "$root/components/forge" cat-file -e "$revision^{commit}" 2>/dev/null ||
-            git -C "$root/components/forge" fetch -q --depth=1 origin "$revision"
+    if [ "${1:-hub}" = workspace ]; then
+        case "$name" in
+            forge) revision=8c4ad70b4b2fb28286f056d5c6d416156041a7bf ;;
+            kwt) revision=9718a6f08658fb0822979a10e336e9722f264904 ;;
+        esac
+        git -C "$root/components/$name" cat-file -e "$revision^{commit}" 2>/dev/null ||
+            git -C "$root/components/$name" fetch -q --depth=1 origin "$revision"
     fi
     git init -q "$out/$name"
     git -C "$out/$name" fetch -q --no-tags --depth=1 "$root/components/$name" "$revision"
