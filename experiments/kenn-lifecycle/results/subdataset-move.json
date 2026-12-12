@@ -1,9 +1,9 @@
 {
   "git_base": "bb90f18d64328bb29f218c869058fd07b3ab9009",
-  "git_candidate": "d1ddb1528a2263512f45745e14b0fc8caf77175c",
+  "git_candidate": "5ad31eaa0eeb14bc7dcecf20d3d64934f4aa6583",
   "git_native_suites": {
     "t2403": {
-      "passed": 44,
+      "passed": 46,
       "expected_failures": 0
     },
     "t2405": {

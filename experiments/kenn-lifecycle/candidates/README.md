@@ -9,15 +9,15 @@ Inspect each commit against its parent; later changes can depend on earlier ones
 ## Git
 
 Upstream base [`03b41523c5`](https://github.com/git/git/commit/03b41523c576f26ad34085378717a0c1b287470f).
-[Full series](https://github.com/leej3/git/compare/03b41523c576f26ad34085378717a0c1b287470f...d1ddb1528a2263512f45745e14b0fc8caf77175c).
+[Full series](https://github.com/leej3/git/compare/03b41523c576f26ad34085378717a0c1b287470f...5ad31eaa0eeb14bc7dcecf20d3d64934f4aa6583).
 
 - [`90a34ebd2c`](https://github.com/leej3/git/commit/90a34ebd2c1e1550db72f7fbe5b37ed700eb3997) validate directory symlinks on removal.
 - [`953464a690`](https://github.com/leej3/git/commit/953464a6905060ccca3d5c4dc7b3f43f3a11dcd8) preserve directory symlinks when moving.
 - [`644c5bcc5b`](https://github.com/leej3/git/commit/644c5bcc5b07f247f5470283575ffc8e5311e7ac) verify the backlink before removing an annex checkout.
 - [`b7785f4da4`](https://github.com/leej3/git/commit/b7785f4da42f2aacc34929b32115ec256c515847) check untracked files regardless of status preferences — Iliass Ayaou’s [upstream proposal](https://github.com/gitgitgadget/git/pull/2354).
 - [`bb90f18d64`](https://github.com/leej3/git/commit/bb90f18d64328bb29f218c869058fd07b3ab9009) exercise the deployed move refusal for a mismatched backlink.
-
 - [`d1ddb1528a`](https://github.com/leej3/git/commit/d1ddb1528a2263512f45745e14b0fc8caf77175c) move installed children with a linked checkout on the same filesystem.
+- [`5ad31eaa0e`](https://github.com/leej3/git/commit/5ad31eaa0eeb14bc7dcecf20d3d64934f4aa6583) update checkout-specific `core.worktree` paths during the move.
 
 ## kwt
 
@@ -135,7 +135,7 @@ They need no live projects, provider credentials, or data hub.
 
 | Check | Before the candidate | With the candidate |
 | --- | --- | --- |
-| Git move and removal | Stock 2.56.1 rejects the annex `.git` directory symlink. In a plain checkout it discards ignored files and can also discard untracked files when `status.showUntrackedFiles=no`. | The installed Git moved a private annex checkout and removed an ignored-only checkout. Both plain and annex worktrees refused genuinely untracked files with either status setting. Native tests passed for move/removal (44), submodules (10 plus one known upstream breakage), and standard repair (26). [Comparison](../results/git-removal-matrix.json) · [DataLad result](../results/workstation-lifecycle.json) |
+| Git move and removal | Stock 2.56.1 rejects the annex `.git` directory symlink. In a plain checkout it discards ignored files and can also discard untracked files when `status.showUntrackedFiles=no`. | The installed Git moved a private annex checkout and removed an ignored-only checkout. Both plain and annex worktrees refused genuinely untracked files with either status setting. Native tests passed for move/removal (46), submodules (10 plus one known upstream breakage), and standard repair (26). [Comparison](../results/git-removal-matrix.json) · [DataLad result](../results/workstation-lifecycle.json) |
 | kwt ownership | The added test failed with a worktree repository mismatch. The helper shipped with Ghosthub also omitted the annex worktree. | The kwt test bootstrap, worktree, Git, and lifecycle packages passed. The same private annex was visible through the candidate helper. |
 | Forge re-registration | The native test found a newly allocated ID after the move. | The relocation regression and project database suite passed. An earlier run passed the full workspace API suite. One repeat under concurrent compilation failed the tmux hook-enrichment test, which passed when rerun by itself. The direct git-annex variation preserved the record ID and stored session association with candidate Git and kwt. |
 | Ghosthub contract | The new native test failed using the helper shipped with Ghosthub 0.15.0. Inventory returned status 1 and no worktrees. This matches the [released app's sidebar](../README.md#ghosthub-release-on-macos). | All 19 contract tests passed with candidate kwt, Xcode 26.0.1, and Zig 0.17.0 on macOS 27.0.1 arm64. The new annex test asserted the linked branch, resolved path, and session name. |
