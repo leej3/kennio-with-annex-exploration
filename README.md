@@ -7,7 +7,7 @@ This repository tracks the patches my deployment needs, the tests that justify c
 
 Each component fork carries a reviewable commit series.
 The [inventory](experiments/kenn-lifecycle/candidates/README.md) lists the upstream bases, deployed revisions and checks.
-Two roles run different versions of Forge, and the packaged kwt helper has an extra daemon fix.
+Two roles run different versions of Forge, and the packaged kwt helper carries additional fixes for daemon startup and linked submodule discovery.
 Those differences matter when reproducing a build.
 
 | Upstream tool | Changes carried | What to retest on an upgrade |

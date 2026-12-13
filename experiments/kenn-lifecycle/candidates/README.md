@@ -22,13 +22,25 @@ Upstream base [`03b41523c5`](https://github.com/git/git/commit/03b41523c576f26ad
 ## kwt
 
 Upstream base [`fb10b1556c`](https://github.com/kenn-io/kwt/commit/fb10b1556ccdfbba8da4e51b71eabab1a734fd20).
-[Full series](https://github.com/leej3/kwt/compare/fb10b1556ccdfbba8da4e51b71eabab1a734fd20...a0ce042ec5711a081eeea7702d43b0242aec946b).
+[Full series](https://github.com/leej3/kwt/compare/fb10b1556ccdfbba8da4e51b71eabab1a734fd20...c0f1d6f1ab5ed50a4e8c9e8050e1c1d5f17d0a47).
 
 - [`cc178d9a15`](https://github.com/leej3/kwt/commit/cc178d9a1517127648829f81f8e4639b91130bb6) recognize registered directory symlinks.
 - [`2c76418706`](https://github.com/leej3/kwt/commit/2c76418706613e99730925bab12ef2bdbd00ec08) initialize annex access when creating a checkout.
 - [`cf2cdc7d67`](https://github.com/leej3/kwt/commit/cf2cdc7d6783f1539f4699defe8d6b11431ca78d) check annex and submodule recovery before removal — Forge hub dependency pin.
 - [`9718a6f086`](https://github.com/leej3/kwt/commit/9718a6f08658fb0822979a10e336e9722f264904) expose the configured destination for Forge .12.
-- [`a0ce042ec5`](https://github.com/leej3/kwt/commit/a0ce042ec5711a081eeea7702d43b0242aec946b) start sessions in the requested working directory — shell and Ghosthub helper pin.
+- [`a0ce042ec5`](https://github.com/leej3/kwt/commit/a0ce042ec5711a081eeea7702d43b0242aec946b) start sessions in the requested working directory.
+- [`56903a97f6`](https://github.com/leej3/kwt/commit/56903a97f68e52a25ec4b342a8951a3c9773a97a) read the primary checkout path from the common Git directory during discovery.
+- [`c0f1d6f1ab`](https://github.com/leej3/kwt/commit/c0f1d6f1ab5ed50a4e8c9e8050e1c1d5f17d0a47) discover independent worktrees created from submodules — shell and Ghosthub helper pin.
+
+A submodule can have linked checkouts with their own `core.worktree`.
+Reading that override as the primary path caused one checkout to break the entire `kwt list -g` inventory.
+The directory scan also skipped independent linked worktrees because their Git directories sit under `.git/modules`.
+From the helper source, run both regression tests with real Git repositories.
+
+```sh
+make test TEST_PACKAGES="./worktree -run TestInventoryResolvesSeparateGitDirectoryAndBareContainer"
+make test TEST_PACKAGES="./internal/discovery -run TestDiscoverLinkedCheckoutOfSubmodule"
+```
 
 ## Forge
 

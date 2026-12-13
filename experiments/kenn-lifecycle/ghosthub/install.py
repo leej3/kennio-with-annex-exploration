@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 REFERENCE = json.loads((HERE.parent / "results/ghosthub-0.15.0-inventory.json").read_text())
 STAGING = ROOT / "results/local"
-# The app and standalone CLI include one daemon working-directory fix beyond Forge’s kwt.
+# The app and standalone CLI include daemon and discovery fixes beyond Forge’s kwt.
 GHOSTHUB_KWT = (HERE / "kwt.revision").read_text().strip()
 
 
